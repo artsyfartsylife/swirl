@@ -165,13 +165,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #pour-label.over { color: #d0607a; }
 #pour-label.bump { animation: countbump .25s ease-out; display: inline-block; }
 .coin-layer { position: fixed; inset: 0; z-index: 45; pointer-events: none; overflow: hidden; }
-.fcoin { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; will-change: transform, opacity; }
+.fcoin { position: absolute; left: 0; top: 0; width: 24px; height: 24px; margin: -12px 0 0 -12px; opacity: 0; will-change: transform, opacity; }
 .fcoin i { display: block; width: 100%; height: 100%; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff6c4 0 18%, #ffd84a 34%, #f0aa12 72%, #c27c08 100%);
   box-shadow: inset 0 0 0 2px rgba(255,236,150,.9), inset 0 -2px 3px rgba(150,90,0,.45), 0 2px 4px rgba(120,70,0,.3);
   animation: coinspin .55s linear infinite; }
 @keyframes coinspin { 0%,100% { transform: scaleX(1); } 50% { transform: scaleX(.25); } }
-.gain { position: fixed; z-index: 46; pointer-events: none; font-weight: 800; font-size: 15px; color: #c98a00;
+.gain { position: fixed; z-index: 46; opacity: 0; pointer-events: none; font-weight: 800; font-size: 15px; color: #c98a00;
   text-shadow: 0 1px 0 #fff, 0 0 6px #fff; }
 .coin-ico { display: inline-block; width: 15px; height: 15px; border-radius: 50%; vertical-align: -2px; margin-right: 4px;
   background: radial-gradient(circle at 35% 30%, #fff6c4 0 18%, #ffd84a 34%, #f0aa12 72%, #c27c08 100%);

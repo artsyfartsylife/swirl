@@ -597,7 +597,7 @@ function flyCoins(gain, big) {
       { transform: `translate(${bx}px,${by - 6}px) scale(1)`, opacity: 1, offset: 0.4, easing: 'cubic-bezier(.5,0,.9,.5)' },
       { transform: `translate(${mx}px,${my}px) scale(.9)`, opacity: 1, offset: 0.72 },
       { transform: `translate(${tx}px,${ty}px) scale(.55)`, opacity: 0.9 },
-    ], { duration: 1050, delay: k * 55, fill: 'forwards' });
+    ], { duration: 1050, delay: k * 55, fill: 'both' });
     const land = () => {
       c.remove();
       landed++;
@@ -621,7 +621,7 @@ function flyCoins(gain, big) {
     { opacity: 1, transform: 'translateY(0)', offset: 0.2 },
     { opacity: 1, transform: 'translateY(0)', offset: 0.75 },
     { opacity: 0, transform: 'translateY(-8px)' },
-  ], { duration: 1900, delay: 700, fill: 'forwards' });
+  ], { duration: 1900, delay: 700, fill: 'both' });
   if (ga && ga.finished) ga.finished.then(() => g.remove(), () => g.remove()); else setTimeout(() => g.remove(), 2700);
 }
 function syncBottle() {
