@@ -9,4 +9,4 @@ Tap a tube, then tap where to pour. Color only goes onto the same color or into 
 - Piano notes: Salamander Grand Piano by Alexander Holm, CC BY 3.0
 
 Releases: bump `VERSION` in `sw.js` and `?v=` in `index.html`, push `main` and `main:gh-pages`.
-<!-- live -->
+<!-- live on Pages -->
