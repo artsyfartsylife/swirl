@@ -3,7 +3,8 @@ import { LEVELS } from './levels.js';
 import { solve } from './solver.js';
 import { Sound } from './audio.js';
 
-const PALETTE = ['#e8434f', '#f59a23', '#ffd23f', '#7cc242', '#15a394', '#5cc6f2', '#3757d6', '#8d52d6', '#f27bbf', '#8a5a3c'];
+// ordered so that colors next to each other in the list look very different
+const PALETTE = ['#e8434f', '#5cc6f2', '#ffd23f', '#8d52d6', '#7cc242', '#f59a23', '#3757d6', '#f27bbf', '#15a394', '#8a5a3c'];
 const SAVE_KEY = 'swirl-save-v1';
 const POUR_MS = 520;
 
@@ -90,9 +91,11 @@ function layout() {
 
 function build() {
   board.innerHTML = '';
-  els = tubes.map(() => {
+  els = tubes.map((_, i) => {
     const el = document.createElement('div');
     el.className = 'tube';
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', 'Tube ' + (i + 1));
     el.innerHTML = '<div class="glass"><div class="liq"></div><div class="shine"></div></div><div class="lip"></div>';
     board.appendChild(el);
     return el;
