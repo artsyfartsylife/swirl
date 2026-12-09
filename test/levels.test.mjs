@@ -7,7 +7,7 @@ import { CAP, pour, pourCount, isSolved, isDone } from '../js/rules.js';
 import { solve } from '../js/solver.js';
 
 const sols = JSON.parse(readFileSync(new URL('./solutions.json', import.meta.url)));
-assert.equal(LEVELS.length, 300);
+assert.equal(LEVELS.length, 500);
 let maxTubes = 0;
 LEVELS.forEach((s, i) => {
   const t = s.split('.').map((x) => [...x].map((c) => c.charCodeAt(0) - 97));
@@ -23,7 +23,7 @@ LEVELS.forEach((s, i) => {
   }
   assert.ok(isSolved(t), 'level ' + (i + 1) + ' not solved');
 });
-console.log('300 levels ok, most tubes', maxTubes);
+console.log('500 levels ok, most tubes', maxTubes);
 
 // solver finds a way from the start of a sample of levels, and from a messy spot
 for (const n of [1, 50, 150, 299]) {

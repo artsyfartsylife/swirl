@@ -45,9 +45,9 @@ assert.equal(JSON.stringify(g.tubes), mid);
 // saved progress
 const saved = JSON.parse(localStorage.getItem('swirl-save-v1'));
 assert.equal(saved.level, 2);
-g.loadLevel(281);
-assert.equal(document.querySelectorAll('.tube').length, 12);
+g.loadLevel(13);
+assert.equal(document.querySelectorAll('.tube').length, 8);
 const xs = g.pos.map((p) => p.x + p.w);
 assert.ok(Math.max(...xs) <= 390, 'fits width');
-console.log('ui smoke ok; level 281 tube width', g.pos[0].w.toFixed(1), 'rows', new Set(g.pos.map((p) => p.y)).size, errors);
+console.log('ui smoke ok; level 13 tube width', g.pos[0].w.toFixed(1), 'rows', new Set(g.pos.map((p) => p.y)).size, errors);
 process.exit(0);

@@ -1,7 +1,10 @@
-// Builds js/levels.js: 300 levels, each proven solvable by playing it.
+// Builds js/levels.js: 500 casual levels, each proven solvable by playing it.
+// Nate (Dec 9): level 21 of the first set was the most complex he wants; most
+// levels should feel like 5 to 20, quick pours with no planning ahead.
 // Run: node tools/gen-levels.mjs
 import { writeFileSync } from 'node:fs';
-import { CAP, pour, isSolved, usefulMoves, clone, isDone } from '../js/rules.js';
+import { CAP, isDone } from '../js/rules.js';
+import { casualRate } from './casual.mjs';
 
 let seed = 20261209;
 function rnd() {
@@ -35,62 +38,30 @@ function okDeal(tubes) {
   return true;
 }
 
-// Random playouts with "sensible" moves. Returns share that solve it and a
-// winning move list.
-function playouts(start, runs) {
-  let wins = 0, best = null;
-  for (let r = 0; r < runs; r++) {
-    const t = clone(start);
-    const moves = [];
-    let last = null;
-    for (let step = 0; step < 400; step++) {
-      if (isSolved(t)) break;
-      let ms = usefulMoves(t).filter((m) => !(last && m[0] === last[1] && m[1] === last[0]));
-      if (!ms.length) break;
-      // a light preference for moves that land on matching color
-      const good = ms.filter((m) => t[m[1]].length > 0);
-      if (good.length && rnd() < 0.5) ms = good;
-      const m = ms[Math.floor(rnd() * ms.length)];
-      pour(t, m[0], m[1]);
-      moves.push([m[0], m[1]]);
-      last = m;
-    }
-    if (isSolved(t)) {
-      wins++;
-      if (!best || moves.length < best.length) best = moves;
-    }
-  }
-  return { rate: wins / runs, best };
-}
-
-// colors per level, with a gentle climb
+// colors per level: a gentle climb, then 4 to 6 colors from level 13 on
 function colorsFor(n) {
-  let c;
-  if (n <= 2) c = 3;
-  else if (n <= 6) c = 4;
-  else if (n <= 12) c = 5;
-  else if (n <= 25) c = 6;
-  else if (n <= 50) c = 7;
-  else if (n <= 100) c = 8;
-  else if (n <= 180) c = 9;
-  else c = 10;
-  // waves: every 5th level is a breather, every 7th a little tougher
-  if (n > 8 && n % 5 === 0) c = Math.max(4, c - 2);
-  return c;
+  if (n <= 2) return 3;
+  if (n <= 6) return 4;
+  if (n <= 12) return 5;
+  if (n % 5 === 0 && n % 10 !== 0) return 4; // breather
+  const r = rnd();
+  return r < 0.55 ? 6 : r < 0.92 ? 5 : 4;
 }
 
-// target share of random playouts that win: higher = easier
+// target share of wins for a casual player (higher = easier). The hardest
+// level of the old set (old 21) scored about 0.29.
 function bandFor(n) {
-  if (n <= 12) return [0.5, 1];
-  if (n % 5 === 0) return [0.45, 1];
-  if (n > 20 && n % 7 === 0) return [0.08, 0.3];
-  if (n <= 50) return [0.3, 1];
-  return [0.15, 0.7];
+  if (n <= 2) return [0.97, 1];
+  if (n <= 6) return [0.9, 1];
+  if (n <= 12) return [0.75, 1];
+  if (n % 5 === 0 && n % 10 !== 0) return [0.95, 1];
+  if (n >= 30 && n % 10 === 0) return [0.4, 0.6]; // a little firmer now and then
+  return [0.65, 1];
 }
 
 const L = 'abcdefghij';
 const out = [];
-for (let n = 1; n <= 300; n++) {
+for (let n = 1; n <= 500; n++) {
   const colors = colorsFor(n);
   const [lo, hi] = bandFor(n);
   let pick = null, tries = 0, fallback = null;
@@ -98,15 +69,15 @@ for (let n = 1; n <= 300; n++) {
     tries++;
     const t = deal(colors);
     if (!okDeal(t)) continue;
-    const p = playouts(t, 60);
-    if (p.rate === 0) continue;
+    const p = casualRate(t, 80, rnd);
+    if (p.rate === 0 || p.avg > 24) continue;
     if (!fallback || Math.abs(p.rate - (lo + hi) / 2) < Math.abs(fallback.p.rate - (lo + hi) / 2)) fallback = { t, p };
     if (p.rate >= lo && p.rate <= hi) pick = { t, p };
     if (tries > 400) pick = fallback;
   }
   const str = pick.t.filter((x) => x.length).map((x) => x.map((c) => L[c]).join('')).join('.');
   out.push({ s: str, sol: pick.p.best, rate: pick.p.rate });
-  if (n % 25 === 0) console.log(n, colors, pick.p.rate.toFixed(2), tries);
+  if (n % 50 === 0) console.log(n, colors, pick.p.rate.toFixed(2), tries);
 }
 
 const body =
