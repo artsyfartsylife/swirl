@@ -10,15 +10,20 @@
   <meta name="apple-mobile-web-app-title" content="Swirl">
   <title>Swirl</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icons/icon-192.png?v=5" type="image/png">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=5">
-  <link rel="stylesheet" href="./css/style.css?v=5">
+  <link rel="icon" href="./icons/icon-192.png?v=6" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=6">
+  <link rel="stylesheet" href="./css/style.css?v=6">
 </head>
 <body>
   <header id="hud">
-    <button type="button" id="btn-menu" class="icon" aria-label="Menu" aria-expanded="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-    </button>
+    <div class="hud-left">
+      <button type="button" id="btn-menu" class="icon" aria-label="Menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <button type="button" id="btn-quote" class="icon" aria-label="Quotes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8.5L6 20.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 10.2c-.9.3-1.3 1-1.3 1.9h1.6v1.6H7.7M14.3 10.2c-.9.3-1.3 1-1.3 1.9h1.6v1.6H13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
     <div id="title">Swirl</div>
     <div id="level-label">Level 1</div>
   </header>
@@ -38,6 +43,31 @@
 
   <div id="toast" aria-live="polite"></div>
 
+  <div id="quote" aria-live="polite"></div>
+
+  <div id="qcard" class="scrim" hidden>
+    <div class="card qbox" role="dialog" aria-label="Quotes">
+      <p id="qtext" class="qtext"></p>
+      <div class="qrow">
+        <button type="button" id="q-prev" class="step" aria-label="Previous quote">‹</button>
+        <span id="qnum" class="qnum"></span>
+        <button type="button" id="q-next" class="step" aria-label="Next quote">›</button>
+      </div>
+      <p class="qhint">Tap outside to close</p>
+    </div>
+  </div>
+
+  <div id="stuck" class="scrim" hidden>
+    <div class="card" role="alertdialog" aria-labelledby="stuck-title">
+      <h2 id="stuck-title">Out of moves</h2>
+      <p>Undo the last pour or start the level again.</p>
+      <div class="card-btns">
+        <button type="button" id="stuck-undo" class="cbtn main">Undo</button>
+        <button type="button" id="stuck-restart" class="cbtn">Restart</button>
+      </div>
+    </div>
+  </div>
+
   <footer id="bar">
     <button type="button" id="btn-restart" class="tool" aria-label="Restart level">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 3.8v4.4h4.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -53,6 +83,6 @@
     </button>
   </footer>
 
-  <script type="module" src="./js/main.js?v=5"></script>
+  <script type="module" src="./js/main.js?v=6"></script>
 </body>
 </html>

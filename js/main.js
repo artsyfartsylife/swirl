@@ -2,6 +2,7 @@ import { CAP, pourCount, pour, isDone, isSolved, usefulMoves, clone } from './ru
 import { LEVELS } from './levels.js';
 import { solve } from './solver.js';
 import { Sound } from './audio.js';
+import { QUOTES, quoteAt } from './quotes.js';
 
 // ordered so that colors next to each other in the list look very different
 const PALETTE = ['#e8434f', '#5cc6f2', '#ffd23f', '#8d52d6', '#7cc242', '#f59a23', '#3757d6', '#f27bbf', '#15a394', '#8a5a3c'];
@@ -351,13 +352,19 @@ function doPour(a, b) {
   animatePour(a, b, before, n, () => {
     if (finished && els[b]) { sparkle(b); if (!solvedNow) sound.done(); }
     if (solvedNow) celebrate();
-    else if (!anyMove()) { setPulse(true); toast('No moves left. Tap Undo to go back.', 3500); }
+    else checkStuck();
   });
 }
-function anyMove() {
-  for (let a = 0; a < tubes.length; a++) for (let b = 0; b < tubes.length; b++) if (pourCount(tubes, a, b) && !isDone(tubes[a])) return true;
-  return false;
+// stuck when nothing is left but pointless moves (or no moves at all)
+function isStuck() { return !won && !isSolved(tubes) && usefulMoves(tubes).length === 0; }
+function checkStuck() {
+  if (!isStuck()) return false;
+  setPulse(true);
+  hideToast();
+  showStuck(true);
+  return true;
 }
+function showStuck(on) { $('stuck').hidden = !on; }
 
 const CHEERS = ['Nice!', 'Lovely!', 'Smooth!', 'All sorted!', 'Sweet!', 'Tidy!', 'Great pour!', 'Done!'];
 function celebrate() {
@@ -381,9 +388,11 @@ function loadLevel(n) {
   won = false;
   hintPair = null;
   setPulse(false);
+  showStuck(false);
   build();
   syncPicker();
   save();
+  showQuote();
 }
 function nextLevel() { hideToast(); loadLevel(level + 1); }
 
@@ -392,6 +401,7 @@ function undo() {
   finishAnim();
   clearHint();
   setPulse(false);
+  showStuck(false);
   if (!history.length) { toast('Nothing to undo yet', 1400); return false; }
   const prev = tubes;
   tubes = history.pop();
@@ -414,6 +424,7 @@ function restart() {
   finishAnim();
   clearHint();
   setPulse(false);
+  showStuck(false);
   if (tubes.every((t, i) => t.join() === start[i].join())) { toast('Already at the start', 1400); return; }
   history.push(clone(tubes));
   tubes = clone(start);
@@ -514,6 +525,48 @@ $('btn-prev').addEventListener('click', () => { if (level > 1) loadLevel(level -
 $('btn-next').addEventListener('click', () => loadLevel(level + 1));
 $('btn-sound').addEventListener('click', () => { sound.on = !sound.on; if (sound.on) sound.unlock(); syncPicker(); save(); });
 
+// ---------- quotes ----------
+const QKEY = 'swirl:quote';
+let qIndex = 0;      // the quote shown for this level
+let qBrowse = 0;     // where the browse card is
+function nextQuoteIndex() {
+  let n = 0;
+  try { n = (parseInt(localStorage.getItem(QKEY), 10) || 0); localStorage.setItem(QKEY, String(n + 1)); } catch (e) {}
+  return n;
+}
+function showQuote() {
+  qIndex = nextQuoteIndex();
+  const q = $('quote');
+  q.textContent = quoteAt(qIndex);
+  q.classList.remove('play'); void q.offsetWidth; q.classList.add('play');
+}
+function renderQCard() {
+  $('qtext').textContent = quoteAt(qBrowse);
+  $('qnum').textContent = (((qBrowse % QUOTES.length) + QUOTES.length) % QUOTES.length + 1) + ' of ' + QUOTES.length;
+}
+function openQCard(on) {
+  if (on) { qBrowse = qIndex; renderQCard(); $('quote').classList.remove('play'); }
+  $('qcard').hidden = !on;
+}
+$('btn-quote').addEventListener('click', () => { openTray(false); openQCard(true); });
+$('q-prev').addEventListener('click', () => { qBrowse--; renderQCard(); });
+$('q-next').addEventListener('click', () => { qBrowse++; renderQCard(); });
+// a tap outside a card closes it and does nothing else
+function closeOnScrim(id, close) {
+  $(id).addEventListener('pointerdown', (e) => {
+    if (e.target !== $(id)) return;
+    e.preventDefault(); e.stopPropagation();
+    close();
+    const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+    window.addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', eat, { capture: true }), 600);
+  });
+}
+closeOnScrim('qcard', () => openQCard(false));
+closeOnScrim('stuck', () => showStuck(false));
+$('stuck-undo').addEventListener('click', () => { sound.unlock(); showStuck(false); undo(); });
+$('stuck-restart').addEventListener('click', () => { sound.unlock(); showStuck(false); restart(); });
+
 // ---------- start ----------
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
@@ -540,11 +593,13 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refi
 if (!restore()) { start = parseLevel(1); tubes = clone(start); }
 build();
 syncPicker();
+showQuote();
 if (level === 1 && history.length === 0) toast('Tap a tube, then tap where to pour', 3500);
+else checkStuck();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
 
 // for tests
-window.__swirl = { get tubes() { return tubes; }, get level() { return level; }, get history() { return history; }, tap, undo, restart, hint, loadLevel, get pos() { return pos; }, get selected() { return selected; } };
+window.__swirl = { get tubes() { return tubes; }, get level() { return level; }, get history() { return history; }, tap, undo, restart, hint, loadLevel, get pos() { return pos; }, get selected() { return selected; }, get quote() { return $('quote').textContent; }, get stuckShown() { return !$('stuck').hidden; }, isStuck, checkStuck, quoteAt };

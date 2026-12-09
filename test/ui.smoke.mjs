@@ -49,5 +49,30 @@ g.loadLevel(13);
 assert.equal(document.querySelectorAll('.tube').length, 8);
 const xs = g.pos.map((p) => p.x + p.w);
 assert.ok(Math.max(...xs) <= 390, 'fits width');
+// a quote shows on each level, a new one each time
+const q13 = g.quote;
+assert.ok(q13.length > 5, 'quote shows');
+g.loadLevel(14);
+assert.notEqual(g.quote, q13, 'new quote per level');
+// quote card browses
+document.getElementById('btn-quote').click();
+assert.equal(document.getElementById('qcard').hidden, false);
+const t0 = document.getElementById('qtext').textContent;
+document.getElementById('q-next').click();
+assert.notEqual(document.getElementById('qtext').textContent, t0);
+document.getElementById('q-prev').click();
+assert.equal(document.getElementById('qtext').textContent, t0);
+// out of moves: make a stuck spot, then check the card
+g.loadLevel(1);
+assert.equal(g.isStuck(), false);
+g.tap(sols[0][0][0]); g.tap(sols[0][0][1]);
+const [c1, c2] = [...new Set(g.tubes.flat())];
+g.tubes.forEach((t, i) => t.splice(0, t.length, ...(i % 2 ? [c2, c1, c2, c1] : [c1, c2, c1, c2])));
+assert.equal(g.isStuck(), true);
+g.checkStuck();
+assert.equal(g.stuckShown, true, 'out of moves card');
+document.getElementById('stuck-undo').click();
+assert.equal(g.stuckShown, false);
+assert.equal(g.history.length, 0, 'undo from the card');
 console.log('ui smoke ok; level 13 tube width', g.pos[0].w.toFixed(1), 'rows', new Set(g.pos.map((p) => p.y)).size, errors);
 process.exit(0);
