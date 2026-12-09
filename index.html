@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#f6eee6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Swirl">
+  <title>Swirl</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/style.css?v=1">
+</head>
+<body>
+  <header id="hud">
+    <button type="button" id="btn-menu" class="icon" aria-label="Menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+    <div id="title">Swirl</div>
+    <div id="level-label">Level 1</div>
+  </header>
+
+  <div id="tray" class="tray" hidden>
+    <div class="level-row">
+      <button type="button" id="btn-prev" class="step" aria-label="Previous level">‹</button>
+      <select id="level-pick" aria-label="Choose level"></select>
+      <button type="button" id="btn-next" class="step" aria-label="Next level">›</button>
+    </div>
+    <button type="button" id="btn-sound" class="wide">Sound: On</button>
+    <p class="how">Tap a tube, then tap where to pour. Color only goes on the same color or into an empty tube. Fill each tube with one color. Undo as much as you like.</p>
+    <p class="credit">Piano: Salamander Grand Piano by Alexander Holm (CC BY 3.0).</p>
+  </div>
+
+  <main id="board" aria-label="Tubes"></main>
+
+  <div id="toast" aria-live="polite"></div>
+
+  <footer id="bar">
+    <button type="button" id="btn-restart" class="tool" aria-label="Restart level">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 3.8v4.4h4.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Restart</span>
+    </button>
+    <button type="button" id="btn-undo" class="tool big" aria-label="Undo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 11H14a5.5 5.5 0 0 1 0 11h-2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <span>Undo</span>
+    </button>
+    <button type="button" id="btn-hint" class="tool" aria-label="Hint">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2v.1h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Hint</span>
+    </button>
+  </footer>
+
+  <script type="module" src="./js/main.js?v=1"></script>
+</body>
+</html>
