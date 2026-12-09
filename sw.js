@@ -1,7 +1,7 @@
 // Offline support. App files are fetched fresh when online (so updates show
 // up at once) and served from the cache when offline. Bump VERSION on every
 // release.
-const VERSION = 'swirl-v6';
+const VERSION = 'swirl-v7';
 
 const ASSETS = [
   './',
@@ -14,6 +14,7 @@ const ASSETS = [
   './js/solver.js',
   './js/audio.js',
   './js/quotes.js',
+  './js/pars.js',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

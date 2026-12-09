@@ -3,6 +3,7 @@ import { LEVELS } from './levels.js';
 import { solve } from './solver.js';
 import { Sound } from './audio.js';
 import { QUOTES, quoteAt } from './quotes.js';
+import { PARS } from './pars.js';
 
 // ordered so that colors next to each other in the list look very different
 const PALETTE = ['#e8434f', '#5cc6f2', '#ffd23f', '#8d52d6', '#7cc242', '#f59a23', '#3757d6', '#f27bbf', '#15a394', '#8a5a3c'];
@@ -20,6 +21,13 @@ let els = [], pos = [], unit = 0;
 let gen = 0;
 let winTimer = null;
 let hintPair = null;
+let pours = 0, pourStack = [];  // pours on the board now; pourStack runs beside history
+let extra = 0;                  // bottles bought for this level
+let coins = 0, shownCoins = 0;
+const COIN_KEY = 'swirl:coins';
+const BOTTLE_PRICE = 30, MAX_EXTRA = 2;
+const LEVEL_COINS = 10, PAR_BONUS = 10;
+function parFor(n) { return PARS[(n - 1) % PARS.length]; }
 
 // ---------- levels ----------
 function parseLevel(n) {
@@ -34,7 +42,7 @@ function colorIdx(c) { return (c + level * 3) % PALETTE.length; }
 // ---------- save ----------
 function save() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ level, maxLevel, tubes, history: history.slice(-600), sound: sound.on }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ level, maxLevel, tubes, history: history.slice(-600), pours, pourStack: pourStack.slice(-600), extra, sound: sound.on }));
   } catch (e) { /* ignore */ }
 }
 function sameColors(a, b) {
@@ -51,7 +59,13 @@ function restore() {
     start = parseLevel(level);
     if (Array.isArray(d.tubes) && sameColors(d.tubes, start) && !isSolved(d.tubes)) {
       tubes = d.tubes;
-      history = (d.history || []).filter((h) => Array.isArray(h) && sameColors(h, start));
+      extra = Math.max(0, Math.min(MAX_EXTRA, d.extra | 0));
+      for (let k = 0; k < extra; k++) start.push([]);
+      const hist = d.history || [];
+      history = hist.filter((h) => Array.isArray(h) && sameColors(h, start) && h.length === tubes.length);
+      const ps = Array.isArray(d.pourStack) ? d.pourStack : [];
+      if (history.length === hist.length && ps.length === history.length) { pourStack = ps; pours = d.pours | 0; }
+      else { pourStack = history.map((_, i) => i); pours = history.length; }
     } else {
       tubes = clone(start);
       history = [];
@@ -157,6 +171,7 @@ function renderAll() {
     els[i].classList.toggle('hint-to', !!hintPair && hintPair[1] === i);
   });
   $('level-label').textContent = 'Level ' + level;
+  showPours();
   $('btn-undo').classList.toggle('off', history.length === 0);
 }
 
@@ -337,6 +352,9 @@ function tap(i) {
 function doPour(a, b) {
   const before = clone(tubes);
   history.push(before);
+  pourStack.push(pours);
+  pours++;
+  showPours(true);
   const n = pour(tubes, a, b);
   selected = -1;
   hideToast();
@@ -364,13 +382,21 @@ function checkStuck() {
   showStuck(true);
   return true;
 }
-function showStuck(on) { $('stuck').hidden = !on; }
+function showStuck(on) {
+  if (on) syncBottle();
+  $('stuck').hidden = !on;
+}
 
 const CHEERS = ['Nice!', 'Lovely!', 'Smooth!', 'All sorted!', 'Sweet!', 'Tidy!', 'Great pour!', 'Done!'];
 function celebrate() {
   sound.win();
+  const underPar = pours <= parFor(level);
+  const gain = LEVEL_COINS + (underPar ? PAR_BONUS : 0);
+  coins += gain;
+  saveCoins();
+  flyCoins(gain, underPar);
   els.forEach((_, i) => { if (tubes[i].length) { hop(i, i * 45); sparkle(i, 4); } });
-  toast(CHEERS[level % CHEERS.length], 1200);
+  toast(underPar ? 'Under par! +' + gain : CHEERS[level % CHEERS.length] + ' +' + gain, 1300);
   clearTimeout(winTimer);
   winTimer = setTimeout(nextLevel, 1300);
 }
@@ -384,6 +410,7 @@ function loadLevel(n) {
   start = parseLevel(level);
   tubes = clone(start);
   history = [];
+  pours = 0; pourStack = []; extra = 0;
   selected = -1;
   won = false;
   hintPair = null;
@@ -405,6 +432,7 @@ function undo() {
   if (!history.length) { toast('Nothing to undo yet', 1400); return false; }
   const prev = tubes;
   tubes = history.pop();
+  pours = pourStack.length ? pourStack.pop() : 0;
   selected = -1;
   hideToast();
   renderAll();
@@ -427,6 +455,8 @@ function restart() {
   showStuck(false);
   if (tubes.every((t, i) => t.join() === start[i].join())) { toast('Already at the start', 1400); return; }
   history.push(clone(tubes));
+  pourStack.push(pours);
+  pours = 0;
   tubes = clone(start);
   selected = -1;
   renderAll();
@@ -525,6 +555,103 @@ $('btn-prev').addEventListener('click', () => { if (level > 1) loadLevel(level -
 $('btn-next').addEventListener('click', () => loadLevel(level + 1));
 $('btn-sound').addEventListener('click', () => { sound.on = !sound.on; if (sound.on) sound.unlock(); syncPicker(); save(); });
 
+// ---------- pours and coins ----------
+function showPours(bump) {
+  const par = parFor(level);
+  const el = $('pour-label');
+  el.textContent = 'Pours ' + pours + ' / ' + par;
+  el.classList.toggle('over', pours > par);
+  if (bump) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+}
+function loadCoins() { try { coins = Math.max(0, parseInt(localStorage.getItem(COIN_KEY), 10) || 0); } catch (e) { coins = 0; } shownCoins = coins; drawCoins(); }
+function saveCoins() { try { localStorage.setItem(COIN_KEY, String(coins)); } catch (e) {} }
+function drawCoins(bump) {
+  $('coin-count').textContent = String(shownCoins);
+  if (bump) { const c = $('coins'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
+}
+let coinLayer = null;
+// Coins burst out of the tubes, then sweep up into the chest. Nothing here
+// takes taps, so play carries on underneath.
+function flyCoins(gain, big) {
+  if (!coinLayer) { coinLayer = document.createElement('div'); coinLayer.className = 'coin-layer'; document.body.appendChild(coinLayer); }
+  const chest = $('coins').querySelector('.chest').getBoundingClientRect();
+  const br = board.getBoundingClientRect();
+  const tx = chest.left + chest.width / 2, ty = chest.top + chest.height / 2;
+  const sx = br.left + br.width / 2, sy = br.top + br.height * 0.45;
+  const n = big ? 12 : 8;
+  const per = gain / n;
+  let landed = 0, owed = 0;
+  for (let k = 0; k < n; k++) {
+    const c = document.createElement('div');
+    c.className = 'fcoin';
+    c.innerHTML = '<i></i>';
+    coinLayer.appendChild(c);
+    const ang = (k / n) * Math.PI * 2 + Math.random() * 0.6;
+    const r = 50 + Math.random() * 45;
+    const bx = sx + Math.cos(ang) * r, by = sy + Math.sin(ang) * r * 0.7;
+    // a bend partway up so each coin travels on a curve
+    const mx = bx + (tx - bx) * 0.45 + (Math.random() - 0.5) * 80, my = by + (ty - by) * 0.55;
+    const anim = c.animate([
+      { transform: `translate(${sx}px,${sy}px) scale(.3)`, opacity: 0, easing: 'cubic-bezier(.2,.9,.3,1.2)' },
+      { transform: `translate(${bx}px,${by}px) scale(1.1)`, opacity: 1, offset: 0.28 },
+      { transform: `translate(${bx}px,${by - 6}px) scale(1)`, opacity: 1, offset: 0.4, easing: 'cubic-bezier(.5,0,.9,.5)' },
+      { transform: `translate(${mx}px,${my}px) scale(.9)`, opacity: 1, offset: 0.72 },
+      { transform: `translate(${tx}px,${ty}px) scale(.55)`, opacity: 0.9 },
+    ], { duration: 1050, delay: k * 55, fill: 'forwards' });
+    const land = () => {
+      c.remove();
+      landed++;
+      owed += per;
+      const add = landed === n ? coins - shownCoins : Math.floor(owed);
+      owed -= add;
+      shownCoins = Math.min(coins, shownCoins + add);
+      drawCoins(true);
+      if (landed === n) { shownCoins = coins; drawCoins(true); sound.coin(); }
+    };
+    if (anim && anim.finished) anim.finished.then(land, land); else setTimeout(land, 1050 + k * 55);
+  }
+  const g = document.createElement('div');
+  g.className = 'gain';
+  g.textContent = '+' + gain;
+  document.body.appendChild(g);
+  const gx = chest.left - 10, gy = chest.bottom + 4;
+  g.style.left = gx + 'px'; g.style.top = gy + 'px';
+  const ga = g.animate([
+    { opacity: 0, transform: 'translateY(6px)' },
+    { opacity: 1, transform: 'translateY(0)', offset: 0.2 },
+    { opacity: 1, transform: 'translateY(0)', offset: 0.75 },
+    { opacity: 0, transform: 'translateY(-8px)' },
+  ], { duration: 1900, delay: 700, fill: 'forwards' });
+  if (ga && ga.finished) ga.finished.then(() => g.remove(), () => g.remove()); else setTimeout(() => g.remove(), 2700);
+}
+function syncBottle() {
+  const btn = $('stuck-bottle');
+  btn.hidden = extra >= MAX_EXTRA;
+  btn.disabled = coins < BOTTLE_PRICE;
+  $('bottle-price').textContent = String(BOTTLE_PRICE);
+  $('bottle-text').textContent = coins < BOTTLE_PRICE ? 'Extra bottle (you have ' + coins + ')' : 'Extra bottle';
+}
+// Spend coins on one more empty bottle for this level. It stays through
+// undo and restart until the level changes.
+function buyBottle() {
+  if (won || extra >= MAX_EXTRA || coins < BOTTLE_PRICE) return false;
+  finishAnim();
+  coins -= BOTTLE_PRICE; shownCoins = coins;
+  saveCoins(); drawCoins(true);
+  extra++;
+  tubes.push([]); start.push([]);
+  history.forEach((h) => h.push([]));
+  selected = -1;
+  showStuck(false);
+  setPulse(false);
+  build();
+  save();
+  els[els.length - 1].animate([{ transform: 'translateY(-30px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+  toast('Extra bottle added', 1600);
+  return true;
+}
+$('stuck-bottle').addEventListener('click', () => { sound.unlock(); buyBottle(); });
+
 // ---------- quotes ----------
 const QKEY = 'swirl:quote';
 let qIndex = 0;      // the quote shown for this level
@@ -590,6 +717,7 @@ window.addEventListener('orientationchange', refitSoon);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', refitSoon);
 if (window.ResizeObserver) new ResizeObserver(() => refitSoon()).observe(board);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refitSoon(); });
+loadCoins();
 if (!restore()) { start = parseLevel(1); tubes = clone(start); }
 build();
 syncPicker();
@@ -602,4 +730,4 @@ if ('serviceWorker' in navigator) {
 }
 
 // for tests
-window.__swirl = { get tubes() { return tubes; }, get level() { return level; }, get history() { return history; }, tap, undo, restart, hint, loadLevel, get pos() { return pos; }, get selected() { return selected; }, get quote() { return $('quote').textContent; }, get stuckShown() { return !$('stuck').hidden; }, isStuck, checkStuck, quoteAt };
+window.__swirl = { get tubes() { return tubes; }, get level() { return level; }, get history() { return history; }, tap, undo, restart, hint, loadLevel, get pos() { return pos; }, get selected() { return selected; }, get quote() { return $('quote').textContent; }, get stuckShown() { return !$('stuck').hidden; }, isStuck, checkStuck, quoteAt, buyBottle, get coins() { return coins; }, set coins(v) { coins = v; shownCoins = v; saveCoins(); drawCoins(); }, get pours() { return pours; }, get par() { return parFor(level); } };

@@ -74,5 +74,32 @@ assert.equal(g.stuckShown, true, 'out of moves card');
 document.getElementById('stuck-undo').click();
 assert.equal(g.stuckShown, false);
 assert.equal(g.history.length, 0, 'undo from the card');
+// pours count up and undo takes one back
+g.loadLevel(3);
+assert.equal(g.pours, 0);
+g.tap(sols[2][0][0]); g.tap(sols[2][0][1]);
+assert.equal(g.pours, 1);
+assert.match(document.getElementById('pour-label').textContent, /Pours 1 \/ \d+/);
+g.undo(); assert.equal(g.pours, 0);
+// coins: a win adds coins, and an extra bottle costs 30
+const c0 = g.coins;
+for (const [a, b] of sols[2]) { g.tap(a); g.tap(b); }
+await new Promise((r) => setTimeout(r, 2600));
+assert.equal(g.level, 4);
+assert.equal(g.coins, c0 + 20, 'under par gives 20');
+assert.equal(localStorage.getItem('swirl:coins'), String(c0 + 20));
+g.coins = 5;
+const nT = g.tubes.length;
+assert.equal(g.buyBottle(), false, 'not enough coins');
+g.coins = 40;
+assert.equal(g.buyBottle(), true);
+assert.equal(g.tubes.length, nT + 1);
+assert.equal(g.coins, 10);
+assert.equal(document.querySelectorAll('.tube').length, nT + 1);
+g.tap(sols[3][0][0]); g.tap(sols[3][0][1]);
+g.restart();
+assert.equal(g.tubes.length, nT + 1, 'bottle stays after restart');
+g.undo(); g.undo();
+assert.equal(g.tubes.length, nT + 1, 'bottle stays after undo');
 console.log('ui smoke ok; level 13 tube width', g.pos[0].w.toFixed(1), 'rows', new Set(g.pos.map((p) => p.y)).size, errors);
 process.exit(0);
