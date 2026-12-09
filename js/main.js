@@ -6,7 +6,7 @@ import { Sound } from './audio.js';
 // ordered so that colors next to each other in the list look very different
 const PALETTE = ['#e8434f', '#5cc6f2', '#ffd23f', '#8d52d6', '#7cc242', '#f59a23', '#3757d6', '#f27bbf', '#15a394', '#8a5a3c'];
 const SAVE_KEY = 'swirl-save-v1';
-const POUR_MS = 520;
+const POUR_MS = 700;
 
 const $ = (id) => document.getElementById(id);
 const board = $('board');
@@ -16,7 +16,7 @@ let level = 1, maxLevel = 1;
 let start = [], tubes = [], history = [];
 let selected = -1, won = false;
 let els = [], pos = [], unit = 0;
-let anim = null;
+let gen = 0;
 let winTimer = null;
 let hintPair = null;
 
@@ -96,7 +96,7 @@ function build() {
     el.className = 'tube';
     el.setAttribute('role', 'button');
     el.setAttribute('aria-label', 'Tube ' + (i + 1));
-    el.innerHTML = '<div class="glass"><div class="liq"></div><div class="shine"></div></div><div class="lip"></div>';
+    el.innerHTML = '<div class="cork"></div><div class="glass"><div class="liq"></div><div class="shine"></div></div><div class="lip"></div>';
     board.appendChild(el);
     return el;
   });
@@ -112,19 +112,41 @@ function place() {
   renderAll();
 }
 
-function renderTube(i, contents, level0) {
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const t = f < 0 ? 0 : 255, p = Math.abs(f);
+  const ch = (v) => Math.round(v + (t - v) * p);
+  return `rgb(${ch(n >> 16)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
+}
+
+function runDiv(liq, color, from, count, top) {
+  const d = document.createElement('div');
+  d.className = 'layer' + (top ? ' top' : '');
+  d.style.bottom = from * unit + 'px';
+  d.style.height = count * unit + (top ? 0 : 1.5) + 'px';
+  const col = colorOf(color);
+  d.style.background = col;
+  if (top) d.style.setProperty('--surf', shade(col, 0.4));
+  liq.appendChild(d);
+  return d;
+}
+
+// Draws a tube. 'moving' top layers go in a piece of their own, so a pour
+// can grow or shrink just that piece (transform only, so it stays smooth).
+function renderTube(i, contents, moving = 0, markDone = true) {
   const liq = els[i].querySelector('.liq');
-  liq.innerHTML = '';
-  contents.forEach((c, k) => {
-    const d = document.createElement('div');
-    d.className = 'layer';
-    d.style.bottom = k * unit + 'px';
-    d.style.height = unit + 1.5 + 'px';
-    d.style.background = colorOf(c);
-    liq.appendChild(d);
-  });
-  liq.style.height = (level0 ?? contents.length) * unit + 'px';
-  els[i].classList.toggle('done', isDone(contents));
+  liq.textContent = '';
+  const fixed = contents.length - moving;
+  let k = 0;
+  while (k < fixed) {
+    let e = k;
+    while (e + 1 < fixed && contents[e + 1] === contents[k]) e++;
+    runDiv(liq, contents[k], k, e - k + 1, moving === 0 && e === contents.length - 1);
+    k = e + 1;
+  }
+  const piece = moving ? runDiv(liq, contents[contents.length - 1], fixed, moving, true) : null;
+  if (markDone) els[i].classList.toggle('done', isDone(contents));
+  return piece;
 }
 function renderAll() {
   tubes.forEach((t, i) => {
@@ -138,71 +160,102 @@ function renderAll() {
 }
 
 // ---------- animation ----------
-function finishAnim() {
-  if (!anim) return;
-  const a = anim;
-  anim = null;
-  a.anims.forEach((x) => { try { x.cancel(); } catch (e) {} });
-  a.timers.forEach(clearTimeout);
-  a.extra.forEach((x) => x.remove());
-  a.el.style.zIndex = '';
-  renderAll();
+// Several pours can run at once; a new pour that needs a tube still moving
+// finishes that tube's pour first.
+let anims = [];
+function finishOne(an) {
+  if (an.done) return;
+  an.done = true;
+  anims = anims.filter((x) => x !== an);
+  an.list.forEach((x) => { try { x.cancel(); } catch (e) {} });
+  an.timers.forEach(clearTimeout);
+  an.extra.forEach((x) => x.remove());
+  an.el.style.zIndex = '';
+  if (an.gen === gen) {
+    an.tubes.forEach((i) => { if (els[i]) renderTube(i, tubes[i]); });
+    if (an.after) an.after();
+  }
 }
+function finishFor(i) { anims.filter((an) => an.tubes.includes(i)).forEach(finishOne); }
+function finishAnim() { anims.slice().forEach(finishOne); }
 
-function animatePour(a, b, before) {
-  finishAnim();
+function animatePour(a, b, before, n, after) {
+  finishFor(a);
+  finishFor(b);
   const pa = pos[a], pb = pos[b];
   const el = els[a];
   const D = POUR_MS;
   const dir = pa.x + pa.w / 2 <= pb.x + pb.w / 2 ? 1 : -1;
-  const mouthX = pb.x + pb.w / 2 - dir * pb.w * 0.22;
-  const mouthY = pb.y - pb.w * 0.55;
+  const mouthX = pb.x + pb.w / 2 - dir * pb.w * 0.2;
+  const mouthY = pb.y - pb.w * 0.6;
   const dx = mouthX - (pa.x + pa.w / 2), dy = mouthY - pa.y;
-  const lift = -0.18 * pa.h;
-  const ang = dir * 74;
+  const lift = el.classList.contains('up') ? -0.18 * pa.h : 0;
+  // the emptier the tube, the further it tips
+  const ang = dir * (52 + (CAP - before[a].length) * 9);
   el.classList.remove('up');
   el.style.zIndex = '12';
   el.style.transformOrigin = '50% 0';
-  const ease = 'cubic-bezier(.3,.7,.3,1)';
-  const t1 = 0.28, t2 = 0.74;
-  const anims = [];
-  anims.push(el.animate([
-    { transform: `translate(0px, ${lift}px) rotate(0deg)`, easing: ease },
-    { transform: `translate(${dx}px, ${dy}px) rotate(${ang}deg)`, offset: t1 },
-    { transform: `translate(${dx}px, ${dy}px) rotate(${ang}deg)`, offset: t2, easing: ease },
+  const glide = 'cubic-bezier(.45,0,.25,1)';
+  const list = [];
+  list.push(el.animate([
+    { transform: `translate(0px, ${lift}px) rotate(0deg)`, easing: glide },
+    { transform: `translate(${dx}px, ${dy}px) rotate(${ang * 0.45}deg)`, offset: 0.3, easing: 'ease-out' },
+    { transform: `translate(${dx}px, ${dy}px) rotate(${ang}deg)`, offset: 0.42 },
+    { transform: `translate(${dx}px, ${dy}px) rotate(${ang}deg)`, offset: 0.72, easing: 'cubic-bezier(.3,.6,.35,1.15)' },
     { transform: 'translate(0px, 0px) rotate(0deg)' },
   ], { duration: D }));
 
-  // liquid levels
-  renderTube(a, before[a]);
-  renderTube(b, tubes[b], before[b].length);
-  const la = els[a].querySelector('.liq'), lb = els[b].querySelector('.liq');
-  const hA0 = before[a].length * unit, hA1 = tubes[a].length * unit;
-  const hB0 = before[b].length * unit, hB1 = tubes[b].length * unit;
-  const fillOpts = { duration: D, fill: 'forwards' };
-  anims.push(la.animate([{ height: hA0 + 'px' }, { height: hA0 + 'px', offset: t1 + 0.02 }, { height: hA1 + 'px', offset: t2 }, { height: hA1 + 'px' }], fillOpts));
-  anims.push(lb.animate([{ height: hB0 + 'px' }, { height: hB0 + 'px', offset: t1 + 0.04 }, { height: hB1 + 'px', offset: t2 + 0.02 }, { height: hB1 + 'px' }], fillOpts));
-
-  // the stream of color
-  const c = before[a][before[a].length - 1];
-  const st = document.createElement('div');
-  st.className = 'stream';
-  const sw = Math.max(5, pa.w * 0.16);
-  const top = mouthY + 2, bottom = pb.y + pb.h - hB0;
-  Object.assign(st.style, { left: mouthX - sw / 2 + 'px', top: top + 'px', width: sw + 'px', height: Math.max(4, bottom - top) + 'px', background: colorOf(c), opacity: '0' });
-  board.appendChild(st);
-  anims.push(st.animate([
-    { opacity: 0, transform: 'scaleY(0)' },
-    { opacity: 0, transform: 'scaleY(0)', offset: t1 - 0.02 },
-    { opacity: 1, transform: 'scaleY(1)', offset: t1 + 0.08 },
-    { opacity: 1, transform: 'scaleY(1)', offset: t2 - 0.04 },
-    { opacity: 0, transform: 'scaleY(1) translateY(30%)', offset: t2 + 0.04 },
-    { opacity: 0 },
+  const drain = renderTube(a, before[a], n);
+  const grow = renderTube(b, tubes[b], n, false);
+  list.push(drain.animate([
+    { transform: 'scaleY(1)' }, { transform: 'scaleY(1)', offset: 0.42 },
+    { transform: 'scaleY(0)', offset: 0.72 }, { transform: 'scaleY(0)' },
+  ], { duration: D, fill: 'forwards' }));
+  list.push(grow.animate([
+    { transform: 'scaleY(0)' }, { transform: 'scaleY(0)', offset: 0.45 },
+    { transform: 'scaleY(1)', offset: 0.74, easing: 'ease-out' }, { transform: 'scaleY(1)' },
   ], { duration: D, fill: 'forwards' }));
 
-  const me = { el, anims, timers: [], extra: [st] };
-  me.timers.push(setTimeout(() => { if (anim === me) finishAnim(); }, D + 10));
-  anim = me;
+  // the falling stream
+  const c = before[a][before[a].length - 1];
+  const col = colorOf(c);
+  const st = document.createElement('div');
+  st.className = 'stream';
+  const sw = Math.max(5, pa.w * 0.15);
+  const top = mouthY + 2;
+  const land = pb.y + pb.h - before[b].length * unit;
+  const H = Math.max(6, land - top);
+  Object.assign(st.style, { left: mouthX - sw / 2 + 'px', top: top + 'px', width: sw + 'px', height: H + 'px', background: col, opacity: '0' });
+  board.appendChild(st);
+  list.push(st.animate([
+    { opacity: 0, transform: 'scaleY(0)' },
+    { opacity: 0, transform: 'scaleY(0)', offset: 0.39 },
+    { opacity: 1, transform: 'scaleY(1)', offset: 0.46 },
+    { opacity: 1, transform: 'translateY(0px) scaleY(1)', offset: 0.68 },
+    { opacity: 1, transform: `translateY(${H}px) scaleY(0)`, offset: 0.76 },
+    { opacity: 0, transform: `translateY(${H}px) scaleY(0)` },
+  ], { duration: D, fill: 'forwards' }));
+
+  const me = { el, tubes: [a, b], list, timers: [], extra: [st], gen, after };
+  // a little splash and a wobble when the color lands
+  me.timers.push(setTimeout(() => {
+    for (let k = 0; k < 4; k++) {
+      const s = document.createElement('div');
+      s.className = 'drop';
+      s.style.background = col;
+      s.style.left = mouthX + 'px';
+      s.style.top = land - 2 + 'px';
+      s.style.setProperty('--dx', (k - 1.5) * pb.w * 0.16 + 'px');
+      s.style.setProperty('--dy', -(6 + Math.random() * pb.w * 0.25) + 'px');
+      board.appendChild(s);
+      me.extra.push(s);
+    }
+    try {
+      list.push(els[b].animate([{ rotate: '0deg' }, { rotate: dir * 2.5 + 'deg' }, { rotate: -dir * 1.5 + 'deg' }, { rotate: dir * 0.6 + 'deg' }, { rotate: '0deg' }], { duration: 520, easing: 'ease-out' }));
+    } catch (e) { /* older phones */ }
+  }, D * 0.46));
+  me.timers.push(setTimeout(() => finishOne(me), D + 20));
+  anims.push(me);
 }
 
 function sparkle(i, n = 6, chars = ['✦', '✧', '★']) {
@@ -255,8 +308,10 @@ function tap(i) {
   sound.unlock();
   clearHint();
   setPulse(false);
+  finishFor(i);
   if (selected === -1) {
     if (!tubes[i].length) return;
+    if (isDone(tubes[i])) { nope(i); return; } // corked and finished
     selected = i;
     els[i].classList.add('up');
     return;
@@ -281,12 +336,10 @@ function tap(i) {
 function doPour(a, b) {
   const before = clone(tubes);
   history.push(before);
-  pour(tubes, a, b);
+  const n = pour(tubes, a, b);
   selected = -1;
   hideToast();
   $('btn-undo').classList.remove('off');
-  animatePour(a, b, before);
-  sound.pour(colorIdx(before[a][before[a].length - 1]));
   const finished = isDone(tubes[b]) && !isDone(before[b]);
   const solvedNow = isSolved(tubes);
   if (solvedNow) {
@@ -294,11 +347,12 @@ function doPour(a, b) {
     maxLevel = Math.max(maxLevel, level + 1);
   }
   save();
-  setTimeout(() => {
-    if (finished && els[b]) { sparkle(b); hop(b); if (!solvedNow) sound.done(); }
+  sound.pour(colorIdx(before[a][before[a].length - 1]));
+  animatePour(a, b, before, n, () => {
+    if (finished && els[b]) { sparkle(b); if (!solvedNow) sound.done(); }
     if (solvedNow) celebrate();
-    else if (!usefulMoves(tubes).length && !anyMove()) { setPulse(true); toast('No moves left. Tap Undo to go back.', 3500); }
-  }, POUR_MS * 0.78);
+    else if (!anyMove()) { setPulse(true); toast('No moves left. Tap Undo to go back.', 3500); }
+  });
 }
 function anyMove() {
   for (let a = 0; a < tubes.length; a++) for (let b = 0; b < tubes.length; b++) if (pourCount(tubes, a, b) && !isDone(tubes[a])) return true;
@@ -315,6 +369,7 @@ function celebrate() {
 }
 
 function loadLevel(n) {
+  gen++;
   finishAnim();
   clearTimeout(winTimer);
   level = Math.max(1, n);
@@ -341,12 +396,14 @@ function undo() {
   const prev = tubes;
   tubes = history.pop();
   selected = -1;
+  hideToast();
   renderAll();
-  // quick slide of the levels that changed
+  // a quick, smooth slide of the levels that changed
   tubes.forEach((t, i) => {
     if (t.join() === prev[i].join()) return;
     const liq = els[i].querySelector('.liq');
-    liq.animate([{ height: prev[i].length * unit + 'px' }, { height: t.length * unit + 'px' }], { duration: 140, easing: 'ease-out' });
+    const dy = (t.length - prev[i].length) * unit;
+    liq.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0px)' }], { duration: 160, easing: 'ease-out' });
   });
   save();
   return true;
@@ -460,7 +517,26 @@ $('btn-sound').addEventListener('click', () => { sound.on = !sound.on; if (sound
 // ---------- start ----------
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
-window.addEventListener('resize', () => { finishAnim(); place(); });
+// re-fit after the phone turns (iOS reports the new size a moment late)
+let lastSize = '';
+function refit(force) {
+  const k = board.clientWidth + 'x' + board.clientHeight;
+  if (!force && k === lastSize) return;
+  lastSize = k;
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  finishAnim();
+  place();
+}
+function refitSoon() {
+  requestAnimationFrame(() => refit());
+  setTimeout(() => refit(), 250);
+  setTimeout(() => refit(), 700);
+}
+window.addEventListener('resize', refitSoon);
+window.addEventListener('orientationchange', refitSoon);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', refitSoon);
+if (window.ResizeObserver) new ResizeObserver(() => refitSoon()).observe(board);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refitSoon(); });
 if (!restore()) { start = parseLevel(1); tubes = clone(start); }
 build();
 syncPicker();

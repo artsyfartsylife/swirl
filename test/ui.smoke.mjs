@@ -32,7 +32,7 @@ g.hint();
 assert.ok(document.querySelector('.hint-from') && document.querySelector('.hint-to'), 'hint glows');
 for (const [a, b] of sol) { g.tap(a); g.tap(b); }
 assert.equal(g.history.length, sol.length);
-await new Promise((r) => setTimeout(r, 1800));
+await new Promise((r) => setTimeout(r, 2600));
 assert.equal(g.level, 2, 'moves to level 2 after a win');
 // restart is undoable
 const s2 = sols[1];
