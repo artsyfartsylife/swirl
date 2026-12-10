@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-title" content="Swirl">
   <title>Swirl</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icons/icon-192.png?v=13" type="image/png">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=13">
-  <link rel="stylesheet" href="./css/style.css?v=13">
+  <link rel="icon" href="./icons/icon-192.png?v=14" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=14">
+  <link rel="stylesheet" href="./css/style.css?v=14">
 </head>
 <body>
   <header id="hud">
@@ -75,12 +75,12 @@
   <div id="stuck" class="scrim" hidden>
     <div class="card" role="alertdialog" aria-labelledby="stuck-title">
       <h2 id="stuck-title">Out of moves</h2>
-      <p>Undo the last pour or start the level again.</p>
+      <p id="stuck-msg">There's no way to finish from here. Buy an extra bottle for 100 coins?</p>
+      <button type="button" id="stuck-bottle" class="cbtn gold"><span class="mini-bottle" aria-hidden="true"></span><span id="bottle-text">Buy extra bottle</span><span class="price"><i class="coin-ico" aria-hidden="true"></i><b id="bottle-price">100</b></span></button>
       <div class="card-btns">
         <button type="button" id="stuck-undo" class="cbtn main">Undo</button>
         <button type="button" id="stuck-restart" class="cbtn">Restart</button>
       </div>
-      <button type="button" id="stuck-bottle" class="cbtn gold"><span class="mini-bottle" aria-hidden="true"></span><span id="bottle-text">Extra bottle</span><span class="price"><i class="coin-ico" aria-hidden="true"></i><b id="bottle-price">100</b></span></button>
     </div>
   </div>
 
@@ -99,6 +99,6 @@
     </button>
   </footer>
 
-  <script type="module" src="./js/main.js?v=13"></script>
+  <script type="module" src="./js/main.js?v=14"></script>
 </body>
 </html>

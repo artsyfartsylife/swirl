@@ -1,7 +1,19 @@
 // Finds a way to finish from any spot: random sensible playouts first (short
 // answers), then a full search. Returns a list of [from, to] moves, [] when
 // already solved, or null when the spot can't be finished.
-import { pour, isSolved, usefulMoves, clone } from './rules.js';
+import { pour, isSolved, isDone, usefulMoves, clone } from './rules.js';
+
+// opts.locks: [{ lock: color, idx: [tube, tube] }] for locked cabinets. A
+// cabinet's bottles can't be touched until a bottle of its lock color is full.
+function mover(locks) {
+  if (!locks || !locks.length) return usefulMoves;
+  return (t) => {
+    const shut = new Set();
+    locks.forEach((c) => { if (!t.some((x) => isDone(x) && x[0] === c.lock)) c.idx.forEach((i) => shut.add(i)); });
+    if (!shut.size) return usefulMoves(t);
+    return usefulMoves(t).filter((m) => !shut.has(m[0]) && !shut.has(m[1]));
+  };
+}
 
 function key(tubes) {
   return tubes.map((t) => t.join(',')).sort().join('|');
@@ -9,6 +21,7 @@ function key(tubes) {
 
 export function solve(start, opts = {}) {
   if (isSolved(start)) return [];
+  const moves0 = mover(opts.locks);
   const runs = opts.runs ?? 80;
   let best = null;
   let seed = opts.seed ?? 12345;
@@ -18,7 +31,7 @@ export function solve(start, opts = {}) {
     const moves = [];
     let last = null;
     for (let step = 0; step < 300 && !isSolved(t); step++) {
-      let ms = usefulMoves(t).filter((m) => !(last && m[0] === last[1] && m[1] === last[0]));
+      let ms = moves0(t).filter((m) => !(last && m[0] === last[1] && m[1] === last[0]));
       if (!ms.length) break;
       const good = ms.filter((m) => t[m[1]].length > 0);
       if (good.length && rnd() < 0.6) ms = good;
@@ -41,7 +54,7 @@ export function solve(start, opts = {}) {
     const k = key(t);
     if (seen.has(k)) return false;
     seen.add(k);
-    const ms = usefulMoves(t).sort((x, y) => (t[y[1]].length > 0) - (t[x[1]].length > 0));
+    const ms = moves0(t).sort((x, y) => (t[y[1]].length > 0) - (t[x[1]].length > 0));
     for (const m of ms) {
       const n = clone(t);
       pour(n, m[0], m[1]);

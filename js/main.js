@@ -167,7 +167,51 @@ function build() {
     return d;
   });
   cabWasOpen = cabs.map((c) => cabOpen(c));
+  cabEls.forEach((d, j) => d.classList.toggle('pulse', cabPulse && !cabWasOpen[j]));
+  tipEl = null;
   place();
+}
+// The first few cabinet levels make the lock pulse in its color; the very
+// first one also shows a short tip. Neither blocks play.
+const CKEY = 'swirl:cabIntro', CAB_PULSE_LEVELS = 3;
+let cabPulse = false, tipEl = null, tipTimer = 0;
+function cabIntro() {
+  cabPulse = false;
+  cabEls.forEach((d) => d.classList.remove('pulse'));
+  if (!cabs.length) return;
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(CKEY) || '[]'); } catch (e) {}
+  if (!Array.isArray(seen)) seen = [];
+  if (!seen.includes(level)) {
+    if (seen.length >= CAB_PULSE_LEVELS) return;
+    seen.push(level);
+    try { localStorage.setItem(CKEY, JSON.stringify(seen)); } catch (e) {}
+  }
+  cabPulse = true;
+  cabEls.forEach((d, j) => d.classList.toggle('pulse', !cabOpen(cabs[j])));
+  if (seen[0] === level && history.length === 0) showCabTip();
+}
+function showCabTip() {
+  const j = cabs.findIndex((c) => !cabOpen(c));
+  if (j < 0) return;
+  hideCabTip(true);
+  tipEl = document.createElement('div');
+  tipEl.className = 'cabtip';
+  tipEl.dataset.cab = String(j);
+  tipEl.innerHTML = '<i aria-hidden="true"></i><span>Solve this color to open the cabinet</span>';
+  board.appendChild(tipEl);
+  placeCabs();
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => hideCabTip(), 7000);
+}
+function hideCabTip(now) {
+  clearTimeout(tipTimer);
+  const t = tipEl;
+  tipEl = null;
+  if (!t) return;
+  if (now) { t.remove(); return; }
+  t.classList.add('hide');
+  setTimeout(() => t.remove(), 450);
 }
 function placeCabs() {
   cabEls.forEach((d, j) => {
@@ -178,6 +222,14 @@ function placeCabs() {
     Object.assign(d.style, { left: left - pad + 'px', top: a.y - a.w * 0.12 + 'px', width: right - left + pad * 2 + 'px', height: a.h + a.w * 0.16 + 'px' });
     d.style.setProperty('--lock', colorOf(cabs[j].lock));
     d.style.setProperty('--lw', Math.round(a.w * 0.62) + 'px');
+    if (tipEl && tipEl.dataset.cab === String(j)) {
+      const cx = left + (right - left) / 2, bw = board.clientWidth || 360, tw = Math.min(230, bw - 16);
+      const tx = Math.max(8, Math.min(bw - tw - 8, cx - tw / 2));
+      const ty = a.y - a.w * 0.12 + (a.h + a.w * 0.16) / 2 + a.w * 0.5;
+      Object.assign(tipEl.style, { left: tx + 'px', top: ty + 'px', width: tw + 'px' });
+      tipEl.style.setProperty('--ax', cx - tx + 'px');
+      tipEl.style.setProperty('--lock', colorOf(cabs[j].lock));
+    }
   });
 }
 // Shows each cabinet shut or open. With 'anim', a cabinet that just opened
@@ -199,7 +251,8 @@ function syncCabs(anim) {
 }
 function revealCab(j) {
   const d = cabEls[j], c = cabs[j];
-  d.classList.remove('gone', 'wiggle');
+  d.classList.remove('gone', 'wiggle', 'pulse');
+  if (tipEl && tipEl.dataset.cab === String(j)) hideCabTip();
   void d.offsetWidth;
   d.classList.add('opening');
   setTimeout(() => sound.reveal(), 320);
@@ -520,8 +573,13 @@ function doPour(a, b) {
     else checkStuck();
   });
 }
-// stuck when nothing is left but pointless moves (or no moves at all)
-function isStuck() { return !won && !isSolved(tubes) && usefulMoves(visibleIdx().map((i) => tubes[i])).length === 0; }
+// stuck when no pour order can finish the level from here, even when some
+// pours are still possible (the solver proves it; locked cabinets count)
+function isStuck() {
+  if (won || isSolved(tubes)) return false;
+  if (usefulMoves(visibleIdx().map((i) => tubes[i])).length === 0) return true;
+  return solve(tubes, { locks: cabs }) === null;
+}
 function checkStuck() {
   if (!isStuck()) return false;
   setPulse(true);
@@ -563,7 +621,9 @@ function loadLevel(n) {
   hintPair = null;
   setPulse(false);
   showStuck(false);
+  hideCabTip(true);
   build();
+  cabIntro();
   syncPicker();
   save();
   showQuote();
@@ -616,15 +676,13 @@ function hint() {
   finishAnim();
   clearHint();
   if (selected !== -1) { els[selected].classList.remove('up'); selected = -1; }
-  const vis = visibleIdx();
-  const res = solve(vis.map((i) => tubes[i]));
+  const res = solve(tubes, { locks: cabs });
   if (res && res.length) {
-    hintPair = [vis[res[0][0]], vis[res[0][1]]];
+    hintPair = [res[0][0], res[0][1]];
     renderAll();
     toast('Pour the yellow-glow tube into the green-glow tube', 3000);
   } else if (res === null) {
-    setPulse(true);
-    toast("This spot can't be finished. Undo a few moves.", 3500);
+    checkStuck();
   } else {
     setPulse(true);
     toast('Try undoing a few moves.', 3000);
@@ -775,9 +833,14 @@ function flyCoins(gain, big) {
 function syncBottle() {
   const btn = $('stuck-bottle');
   btn.hidden = extra >= MAX_EXTRA;
+  $('stuck-msg').textContent = extra >= MAX_EXTRA
+    ? "There's no way to finish from here. Undo a few pours or start again."
+    : coins < BOTTLE_PRICE
+      ? "There's no way to finish from here. An extra bottle costs 100 coins, or undo a few pours."
+      : "There's no way to finish from here. Buy an extra bottle for 100 coins?";
   btn.disabled = coins < BOTTLE_PRICE;
   $('bottle-price').textContent = String(BOTTLE_PRICE);
-  $('bottle-text').textContent = coins < BOTTLE_PRICE ? 'Extra bottle (you have ' + coins + ')' : 'Extra bottle';
+  $('bottle-text').textContent = coins < BOTTLE_PRICE ? 'Extra bottle (you have ' + coins + ')' : 'Buy extra bottle';
 }
 // Spend coins on one more empty bottle for this level. It stays through
 // undo and restart until the level changes.
@@ -869,6 +932,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refi
 loadCoins();
 if (!restore()) { start = parseLevel(1); tubes = clone(start); }
 build();
+cabIntro();
 drawXmas();
 syncPicker();
 showQuote();
@@ -880,4 +944,4 @@ if ('serviceWorker' in navigator) {
 }
 
 // for tests
-window.__swirl = { get tubes() { return tubes; }, get level() { return level; }, get history() { return history; }, tap, undo, restart, hint, loadLevel, get pos() { return pos; }, get selected() { return selected; }, get quote() { return $('quote').textContent; }, get stuckShown() { return !$('stuck').hidden; }, isStuck, checkStuck, quoteAt, buyBottle, get coins() { return coins; }, set coins(v) { coins = v; shownCoins = v; saveCoins(); drawCoins(); }, get pours() { return pours; }, get par() { return parFor(level); } };
+window.__swirl = { get tubes() { return tubes; }, get level() { return level; }, get history() { return history; }, tap, undo, restart, hint, loadLevel, get pos() { return pos; }, get selected() { return selected; }, get quote() { return $('quote').textContent; }, get stuckShown() { return !$('stuck').hidden; }, isStuck, checkStuck, quoteAt, buyBottle, get coins() { return coins; }, set coins(v) { coins = v; shownCoins = v; saveCoins(); drawCoins(); }, get pours() { return pours; }, get tipShown() { return !!tipEl; }, get par() { return parFor(level); } };
