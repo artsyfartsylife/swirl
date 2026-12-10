@@ -1,8 +1,11 @@
 // How a casual player fares: mostly pours onto a matching color, uses an empty
 // tube when nothing matches, and doesn't plan ahead. Returns share of wins.
-import { capOf, pour, isSolved, usefulMoves, clone, topRun } from '../js/rules.js';
+import { capOf, pour, isSolved, clone, topRun } from '../js/rules.js';
+import { mover } from '../js/solver.js';
 
-export function casualRate(start, runs, rnd) {
+// locks: locked cabinets, as for solve(); their bottles can't be used until open.
+export function casualRate(start, runs, rnd, locks) {
+  const usefulMoves = mover(locks);
   let wins = 0, total = 0, best = null;
   for (let r = 0; r < runs; r++) {
     const t = clone(start);

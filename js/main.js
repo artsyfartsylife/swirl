@@ -30,7 +30,7 @@ let coins = 0, shownCoins = 0;
 const COIN_KEY = 'swirl:coins';
 const BOTTLE_PRICE = 100, MAX_EXTRA = 2;
 const LEVEL_COINS = 10, PAR_BONUS = 10;
-function parFor(n) { return PARS[(n - 1) % PARS.length] + (CABINETS[n] || []).length; }
+function parFor(n) { return PARS[(n - 1) % PARS.length]; }
 
 // ---------- levels ----------
 function parseLevel(n) {
@@ -295,7 +295,7 @@ function revealCab(j) {
     });
     cabTimers[j] = setTimeout(() => { d.classList.remove('opening'); d.classList.add('gone'); }, 900);
   }, 700);
-  toast(cabs.length > 1 ? 'A cabinet opened! Two more bottles to sort' : 'Cabinet open! Two more bottles to sort', 2200);
+  toast(cabs.length > 1 ? 'A cabinet opened! Its colors go with the rest' : 'Cabinet open! Its colors go with the rest', 2200);
 }
 function syncShade(i) {
   const s = shades[i], el = els[i];

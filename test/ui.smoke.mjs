@@ -144,19 +144,29 @@ const before9 = JSON.stringify(g.tubes);
 g.tap(lockedI);
 assert.equal(g.selected, -1, 'a locked bottle cannot be picked');
 assert.equal(JSON.stringify(g.tubes), before9);
-for (const [a, b] of sols[8]) { g.tap(a); g.tap(b); }
-await new Promise((r) => setTimeout(r, 1800));
+// play the stored win up to the pour that opens the cabinet
+const s9 = sols[8];
+const { isDone: isDone9 } = await import('../js/rules.js');
+const lock9 = (await import('../js/cabinets.js')).CABINETS[9][0].lock;
+let opened = -1;
+for (let m = 0; m < s9.length; m++) {
+  g.tap(s9[m][0]); g.tap(s9[m][1]);
+  if (g.tubes.some((x, i) => isDone9(x, i) && x[0] === lock9)) { opened = m; break; }
+}
+assert.ok(opened >= 0 && opened < s9.length - 1, 'cabinet opens partway');
+await new Promise((r) => setTimeout(r, 2700));
 assert.equal(document.querySelectorAll('.tube.locked').length, 0, 'cabinet opened');
 assert.ok(document.querySelector('.cab.gone'), 'cabinet put away after the reveal');
-assert.equal(g.level, 9, 'not won until the cabinet bottles are sorted');
+assert.equal(g.level, 9, 'not won until the hidden bottles are used');
 g.restart();
 assert.equal(document.querySelectorAll('.tube.locked').length, 2, 'restart shuts the cabinet again');
 g.undo();
 assert.equal(document.querySelectorAll('.tube.locked').length, 0, 'undo brings it back open');
-const n9 = g.tubes.length;
-g.tap(n9 - 1); g.tap(n9 - 2);
+const usesHidden = s9.slice(opened + 1).some(([a, b]) => a >= lockedI - 1 || b >= lockedI - 1);
+assert.ok(usesHidden, 'the rest of the win uses the hidden bottles');
+for (const [a, b] of s9.slice(opened + 1)) { g.tap(a); g.tap(b); }
 await new Promise((r) => setTimeout(r, 2600));
-assert.equal(g.level, 10, 'level 9 won after the cabinet bottles');
+assert.equal(g.level, 10, 'level 9 won with the hidden bottles');
 // pulse on the first three cabinet levels only, tip on the first only
 g.loadLevel(15);
 assert.ok(document.querySelector('.cab').classList.contains('pulse'));
@@ -192,10 +202,8 @@ console.log('cabinet intro ok');
   assert.ok(g.caps.some((c) => c > 4) && document.querySelectorAll('.cab').length === 1);
   for (const [a, b] of sols[20]) { g.tap(a); g.tap(b); }
   await new Promise((r) => setTimeout(r, 900));
-  assert.ok(document.querySelector('.cab.opening, .cab.gone'), 'cabinet opened by the tall color');
-  assert.equal(g.isStuck(), false);
-  g.hint();
-  assert.ok(document.querySelector('.hint-from'), 'hint after the cabinet opens');
+  await new Promise((r) => setTimeout(r, 2000));
+  assert.equal(g.level, 22, 'combo level wins using the hidden bottles');
   console.log('tall + cabinet ok');
 }
 // Shuffle and extra bottle, at any time, from the bar, each asks first

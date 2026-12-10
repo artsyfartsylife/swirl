@@ -9,9 +9,11 @@ import { solve } from '../js/solver.js';
 const sols = JSON.parse(readFileSync(new URL('./solutions.json', import.meta.url)));
 assert.equal(LEVELS.length, 500);
 let maxTubes = 0, tallLevels = 0;
+import { CABINETS } from '../js/cabinets.js';
 LEVELS.forEach((s, i) => {
   const t = s.split('.').map((x) => [...x].map((c) => c.charCodeAt(0) - 97));
   t.push([], []);
+  (CABINETS[i + 1] || []).forEach((c) => c.fill.forEach((f) => t.push(f.slice())));
   maxTubes = Math.max(maxTubes, t.length);
   const caps = capsFor(t);
   setBoard(caps, t);
@@ -22,6 +24,7 @@ LEVELS.forEach((s, i) => {
   const odd = Object.values(counts).filter((n) => n !== CAP).sort().join();
   assert.equal(odd, tallSizes, 'level ' + (i + 1) + ' color amounts');
   if (tallSizes) { tallLevels++; assert.ok((i + 1) % 8 === 5, 'tall bottle on level ' + (i + 1)); }
+  assert.ok(Object.keys(counts).length <= 10, 'too many colors on level ' + (i + 1));
   assert.ok(t.every((x, k) => !isDone(x, k)), 'level ' + (i + 1) + ' starts with a finished tube');
   for (const [a, b] of sols[i]) {
     assert.ok(pourCount(t, a, b) > 0, 'bad move in level ' + (i + 1));
@@ -50,31 +53,39 @@ assert.equal(solve([[0, 1, 0, 1], [1, 0, 1, 0]]), null);
 assert.deepEqual(solve([[0, 0, 0, 0], []]), []);
 console.log('solver ok');
 
-// Cabinets: lock colors are real colors of the level, at most 10 colors in all,
-// and the stored win works with locked bottles out of reach until their lock's
-// color is finished, then each cabinet's bottles finish in one pour.
-import { CABINETS } from '../js/cabinets.js';
+// Cabinets: lock colors are real colors of the level and never hidden in a
+// cabinet; the hidden bottles hold a mix of colors (never a whole color), the
+// stored win leaves locked bottles alone until their lock's color is finished,
+// and it needs the hidden bottles to finish.
 let cabCount = 0;
 for (const [ns, list] of Object.entries(CABINETS)) {
   const n = +ns;
   const t = LEVELS[n - 1].split('.').map((x) => [...x].map((c) => c.charCodeAt(0) - 97));
-  const k = t.length;
   t.push([], []);
+  const main = t.length;
   const cabs = list.map((c) => { const i = t.length; c.fill.forEach((f) => t.push(f.slice())); return { lock: c.lock, idx: [i, i + 1] }; });
   setBoard(capsFor(t), t);
-  assert.ok(k + list.length <= 10, 'too many colors on level ' + n);
-  list.forEach((c) => assert.ok(c.lock < k, 'lock color not in level ' + n));
+  const total = {};
+  t.flat().forEach((c) => (total[c] = (total[c] || 0) + 1));
+  list.forEach((c) => {
+    assert.ok(t.slice(0, main).flat().includes(c.lock), 'lock color not in level ' + n);
+    const inside = c.fill.flat();
+    assert.ok(!list.some((d) => d.fill.flat().includes(c.lock)), 'lock color hidden on level ' + n);
+    assert.ok(new Set(inside).size >= 2, 'one-color cabinet on level ' + n);
+    assert.ok([...new Set(inside)].every((x) => inside.filter((y) => y === x).length < total[x]), 'cabinet holds a whole color on level ' + n);
+  });
   const open = (c) => t.some((x, i) => isDone(x, i) && x[0] === c.lock);
   const locked = () => new Set(cabs.filter((c) => !open(c)).flatMap((c) => c.idx));
+  const touched = new Set();
   for (const [a, b] of sols[n - 1]) {
     const L = locked();
     assert.ok(!L.has(a) && !L.has(b), 'stored win touches a locked bottle on level ' + n);
     assert.ok(pourCount(t, a, b) > 0, 'bad move in level ' + n);
+    touched.add(a); touched.add(b);
     pour(t, a, b);
   }
-  assert.equal(locked().size, 0, 'a cabinet stayed shut on level ' + n);
-  for (const c of cabs) { const [i, j] = c.idx; if (pourCount(t, j, i)) pour(t, j, i); else pour(t, i, j); }
   assert.ok(isSolved(t), 'level ' + n + ' not solved with cabinets');
+  cabs.forEach((c) => assert.ok(c.idx.some((i) => touched.has(i)), 'hidden bottles not needed on level ' + n));
   cabCount += list.length;
 }
 console.log('cabinet levels ok', Object.keys(CABINETS).length, 'cabinets', cabCount);

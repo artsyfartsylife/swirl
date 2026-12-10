@@ -6,7 +6,7 @@ import { pour, isSolved, isDone, usefulMoves, clone, capOf } from './rules.js';
 // Bottle sizes come from the board set with setBoard (rules.js).
 // opts.locks: [{ lock: color, idx: [tube, tube] }] for locked cabinets. A
 // cabinet's bottles can't be touched until a bottle of its lock color is full.
-function mover(locks) {
+export function mover(locks) {
   if (!locks || !locks.length) return usefulMoves;
   return (t) => {
     const shut = new Set();
