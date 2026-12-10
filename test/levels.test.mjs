@@ -40,3 +40,31 @@ for (const n of [1, 50, 150, 299]) {
 assert.equal(solve([[0, 1, 0, 1], [1, 0, 1, 0]]), null);
 assert.deepEqual(solve([[0, 0, 0, 0], []]), []);
 console.log('solver ok');
+
+// Cabinets: lock colors are real colors of the level, at most 10 colors in all,
+// and the stored win works with locked bottles out of reach until their lock's
+// color is finished, then each cabinet's bottles finish in one pour.
+import { CABINETS } from '../js/cabinets.js';
+let cabCount = 0;
+for (const [ns, list] of Object.entries(CABINETS)) {
+  const n = +ns;
+  const t = LEVELS[n - 1].split('.').map((x) => [...x].map((c) => c.charCodeAt(0) - 97));
+  const k = t.length;
+  t.push([], []);
+  const cabs = list.map((c) => { const i = t.length; c.fill.forEach((f) => t.push(f.slice())); return { lock: c.lock, idx: [i, i + 1] }; });
+  assert.ok(k + list.length <= 10, 'too many colors on level ' + n);
+  list.forEach((c) => assert.ok(c.lock < k, 'lock color not in level ' + n));
+  const open = (c) => t.some((x) => isDone(x) && x[0] === c.lock);
+  const locked = () => new Set(cabs.filter((c) => !open(c)).flatMap((c) => c.idx));
+  for (const [a, b] of sols[n - 1]) {
+    const L = locked();
+    assert.ok(!L.has(a) && !L.has(b), 'stored win touches a locked bottle on level ' + n);
+    assert.ok(pourCount(t, a, b) > 0, 'bad move in level ' + n);
+    pour(t, a, b);
+  }
+  assert.equal(locked().size, 0, 'a cabinet stayed shut on level ' + n);
+  for (const c of cabs) { const [i, j] = c.idx; if (pourCount(t, j, i)) pour(t, j, i); else pour(t, i, j); }
+  assert.ok(isSolved(t), 'level ' + n + ' not solved with cabinets');
+  cabCount += list.length;
+}
+console.log('cabinet levels ok', Object.keys(CABINETS).length, 'cabinets', cabCount);

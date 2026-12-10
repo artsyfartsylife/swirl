@@ -101,5 +101,27 @@ g.restart();
 assert.equal(g.tubes.length, nT + 1, 'bottle stays after restart');
 g.undo(); g.undo();
 assert.equal(g.tubes.length, nT + 1, 'bottle stays after undo');
+// cabinets: level 9 has one; its bottles are locked until the lock's color is finished
+g.loadLevel(9);
+assert.equal(document.querySelectorAll('.cab').length, 1);
+assert.equal(document.querySelectorAll('.tube.locked').length, 2);
+const lockedI = g.tubes.length - 1;
+const before9 = JSON.stringify(g.tubes);
+g.tap(lockedI);
+assert.equal(g.selected, -1, 'a locked bottle cannot be picked');
+assert.equal(JSON.stringify(g.tubes), before9);
+for (const [a, b] of sols[8]) { g.tap(a); g.tap(b); }
+await new Promise((r) => setTimeout(r, 1800));
+assert.equal(document.querySelectorAll('.tube.locked').length, 0, 'cabinet opened');
+assert.ok(document.querySelector('.cab.gone'), 'cabinet put away after the reveal');
+assert.equal(g.level, 9, 'not won until the cabinet bottles are sorted');
+g.restart();
+assert.equal(document.querySelectorAll('.tube.locked').length, 2, 'restart shuts the cabinet again');
+g.undo();
+assert.equal(document.querySelectorAll('.tube.locked').length, 0, 'undo brings it back open');
+const n9 = g.tubes.length;
+g.tap(n9 - 1); g.tap(n9 - 2);
+await new Promise((r) => setTimeout(r, 2600));
+assert.equal(g.level, 10, 'level 9 won after the cabinet bottles');
 console.log('ui smoke ok; level 13 tube width', g.pos[0].w.toFixed(1), 'rows', new Set(g.pos.map((p) => p.y)).size, errors);
 process.exit(0);

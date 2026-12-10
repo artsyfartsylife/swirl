@@ -5,6 +5,7 @@ import { Sound } from './audio.js';
 import { QUOTES, quoteAt } from './quotes.js';
 import { PARS } from './pars.js';
 import { drawXmas } from './xmas.js';
+import { CABINETS } from './cabinets.js';
 
 // ordered so that colors next to each other in the list look very different
 const PALETTE = ['#e8434f', '#5cc6f2', '#ffd23f', '#8d52d6', '#7cc242', '#f59a23', '#3757d6', '#f27bbf', '#15a394', '#8a5a3c'];
@@ -17,6 +18,7 @@ const sound = new Sound('sounds/');
 
 let level = 1, maxLevel = 1;
 let start = [], tubes = [], history = [];
+let cabs = [], cabEls = [], cabWasOpen = [], cabTimers = [];
 let selected = -1, won = false;
 let els = [], pos = [], unit = 0;
 let gen = 0;
@@ -28,15 +30,30 @@ let coins = 0, shownCoins = 0;
 const COIN_KEY = 'swirl:coins';
 const BOTTLE_PRICE = 100, MAX_EXTRA = 2;
 const LEVEL_COINS = 10, PAR_BONUS = 10;
-function parFor(n) { return PARS[(n - 1) % PARS.length]; }
+function parFor(n) { return PARS[(n - 1) % PARS.length] + (CABINETS[n] || []).length; }
 
 // ---------- levels ----------
 function parseLevel(n) {
   const s = LEVELS[(n - 1) % LEVELS.length];
   const t = s.split('.').map((x) => [...x].map((ch) => ch.charCodeAt(0) - 97));
   t.push([], []);
+  // locked cabinets: each hides two bottles of one new, easy color
+  cabs = (CABINETS[n] || []).map((c) => {
+    const i = t.length;
+    c.fill.forEach((f) => t.push(f.slice()));
+    return { lock: c.lock, idx: [i, i + 1] };
+  });
   return t;
 }
+// A cabinet opens once any bottle is finished in its lock's color.
+function cabOpen(c, t = tubes) { return t.some((x) => isDone(x) && x[0] === c.lock); }
+function lockedSet(t = tubes) {
+  const s = new Set();
+  cabs.forEach((c) => { if (!cabOpen(c, t)) c.idx.forEach((i) => s.add(i)); });
+  return s;
+}
+function isLocked(i) { return lockedSet().has(i); }
+function visibleIdx(t = tubes) { const L = lockedSet(t); return t.map((_, i) => i).filter((i) => !L.has(i)); }
 function colorOf(c) { return PALETTE[(c + level * 3) % PALETTE.length]; }
 function colorIdx(c) { return (c + level * 3) % PALETTE.length; }
 
@@ -98,11 +115,27 @@ function layout() {
   for (let i = 0; i < r; i++) { const k = Math.ceil(left / (r - i)); perRow.push(k); left -= k; }
   const totalH = r * h + (r - 1) * rowGap;
   let y = (H - totalH) / 2 + w * 0.4;
-  pos = [];
+  // cabinets cover two bottles side by side, so their pairs never split across rows
+  const pairs = cabs.map((c) => c.idx);
+  const inPair = new Set(pairs.flat());
+  const singles = tubes.map((_, i) => i).filter((i) => !inPair.has(i));
+  const rows = [];
+  let pi = 0, si = 0;
   for (const k of perRow) {
+    const row = [];
+    let cap = k;
+    while (pi < pairs.length && cap >= 2) { row.push(...pairs[pi++]); cap -= 2; }
+    while (cap > 0 && si < singles.length) { row.push(singles[si++]); cap--; }
+    rows.push(row);
+  }
+  while (pi < pairs.length) rows[rows.length - 1].push(...pairs[pi++]);
+  while (si < singles.length) rows[rows.length - 1].push(singles[si++]);
+  pos = new Array(n);
+  for (const row of rows) {
+    const k = row.length;
     const rowW = k * w + (k - 1) * gap;
     let x = (W - rowW) / 2;
-    for (let i = 0; i < k; i++) { pos.push({ x, y, w, h, gap }); x += w + gap; }
+    for (const i of row) { pos[i] = { x, y, w, h, gap }; x += w + gap; }
     y += h + rowGap;
   }
 }
@@ -118,7 +151,70 @@ function build() {
     board.appendChild(el);
     return el;
   });
+  cabTimers.forEach(clearTimeout);
+  cabTimers = [];
+  cabEls = cabs.map((c) => {
+    const d = document.createElement('div');
+    d.className = 'cab';
+    d.setAttribute('aria-label', 'Locked cabinet');
+    d.innerHTML = '<div class="door l"><i></i></div><div class="door r"><i></i></div><div class="snowcap"></div>' +
+      '<div class="lock"><svg viewBox="0 0 40 50" aria-hidden="true">' +
+      '<path class="shackle" d="M11 24 V15 a9 9 0 0 1 18 0 V24" fill="none" stroke="#dfe5f0" stroke-width="5" stroke-linecap="round"/>' +
+      '<rect x="4" y="21" width="32" height="26" rx="8" class="lbody"/>' +
+      '<rect x="7" y="23" width="26" height="8" rx="4" fill="#fff" opacity=".28"/>' +
+      '<circle cx="20" cy="32" r="3.6" fill="rgba(0,0,0,.45)"/><path d="M18.3 33 h3.4 l1 7 h-5.4z" fill="rgba(0,0,0,.45)"/></svg></div>';
+    board.appendChild(d);
+    return d;
+  });
+  cabWasOpen = cabs.map((c) => cabOpen(c));
   place();
+}
+function placeCabs() {
+  cabEls.forEach((d, j) => {
+    const a = pos[cabs[j].idx[0]], b = pos[cabs[j].idx[1]];
+    if (!a || !b) return;
+    const left = Math.min(a.x, b.x), right = Math.max(a.x, b.x) + a.w;
+    const pad = a.gap * 0.3;
+    Object.assign(d.style, { left: left - pad + 'px', top: a.y - a.w * 0.12 + 'px', width: right - left + pad * 2 + 'px', height: a.h + a.w * 0.16 + 'px' });
+    d.style.setProperty('--lock', colorOf(cabs[j].lock));
+    d.style.setProperty('--lw', Math.round(a.w * 0.62) + 'px');
+  });
+}
+// Shows each cabinet shut or open. With 'anim', a cabinet that just opened
+// gets its reveal: the lock shakes and pops, the doors swing wide, the
+// bottles inside appear.
+function syncCabs(anim) {
+  cabs.forEach((c, j) => {
+    const open = cabOpen(c), d = cabEls[j];
+    if (!d) return;
+    if (open && !cabWasOpen[j] && anim) revealCab(j);
+    else if (!(open && d.classList.contains('opening'))) {
+      clearTimeout(cabTimers[j]);
+      d.classList.remove('opening');
+      d.classList.toggle('gone', open);
+      c.idx.forEach((i) => els[i] && els[i].classList.toggle('locked', !open));
+    }
+    cabWasOpen[j] = open;
+  });
+}
+function revealCab(j) {
+  const d = cabEls[j], c = cabs[j];
+  d.classList.remove('gone', 'wiggle');
+  void d.offsetWidth;
+  d.classList.add('opening');
+  setTimeout(() => sound.reveal(), 320);
+  clearTimeout(cabTimers[j]);
+  cabTimers[j] = setTimeout(() => {
+    c.idx.forEach((i, k) => {
+      const el = els[i];
+      if (!el) return;
+      el.classList.remove('locked');
+      try { el.animate([{ opacity: 0, scale: '0.82' }, { opacity: 1, scale: '1' }], { duration: 520, delay: k * 70, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'backwards' }); } catch (e) {}
+      setTimeout(() => sparkle(i, 7), 260 + k * 70);
+    });
+    cabTimers[j] = setTimeout(() => { d.classList.remove('opening'); d.classList.add('gone'); }, 900);
+  }, 700);
+  toast(cabs.length > 1 ? 'A cabinet opened! Two more bottles to sort' : 'Cabinet open! Two more bottles to sort', 2200);
 }
 function place() {
   layout();
@@ -127,6 +223,7 @@ function place() {
     Object.assign(el.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px' });
     drawBottle(el, p.w, p.h);
   });
+  placeCabs();
   renderAll();
 }
 
@@ -209,6 +306,7 @@ function renderAll() {
     els[i].classList.toggle('hint-from', !!hintPair && hintPair[0] === i);
     els[i].classList.toggle('hint-to', !!hintPair && hintPair[1] === i);
   });
+  syncCabs(false);
   $('level-label').textContent = 'Level ' + level;
   showPours();
   $('btn-undo').classList.toggle('off', history.length === 0);
@@ -364,6 +462,15 @@ function tap(i) {
   clearHint();
   setPulse(false);
   finishFor(i);
+  if (isLocked(i)) {
+    if (selected !== -1) { els[selected].classList.remove('up'); selected = -1; }
+    const j = cabs.findIndex((c) => c.idx.includes(i));
+    const d = cabEls[j];
+    if (d) { d.classList.remove('wiggle'); void d.offsetWidth; d.classList.add('wiggle'); }
+    sound.nope();
+    toast("Fill a bottle with the lock's color to open it", 2200);
+    return;
+  }
   if (selected === -1) {
     if (!tubes[i].length) return;
     if (isDone(tubes[i])) { nope(i); return; } // corked and finished
@@ -408,12 +515,13 @@ function doPour(a, b) {
   sound.pour(colorIdx(before[a][before[a].length - 1]));
   animatePour(a, b, before, n, () => {
     if (finished && els[b]) { sparkle(b); if (!solvedNow) sound.done(); }
+    syncCabs(true);
     if (solvedNow) celebrate();
     else checkStuck();
   });
 }
 // stuck when nothing is left but pointless moves (or no moves at all)
-function isStuck() { return !won && !isSolved(tubes) && usefulMoves(tubes).length === 0; }
+function isStuck() { return !won && !isSolved(tubes) && usefulMoves(visibleIdx().map((i) => tubes[i])).length === 0; }
 function checkStuck() {
   if (!isStuck()) return false;
   setPulse(true);
@@ -508,9 +616,10 @@ function hint() {
   finishAnim();
   clearHint();
   if (selected !== -1) { els[selected].classList.remove('up'); selected = -1; }
-  const res = solve(tubes);
+  const vis = visibleIdx();
+  const res = solve(vis.map((i) => tubes[i]));
   if (res && res.length) {
-    hintPair = res[0];
+    hintPair = [vis[res[0][0]], vis[res[0][1]]];
     renderAll();
     toast('Pour the yellow-glow tube into the green-glow tube', 3000);
   } else if (res === null) {

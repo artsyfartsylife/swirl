@@ -61,5 +61,6 @@ export class Sound {
   win() { [60, 64, 67, 72, 76, 79, 84].forEach((m, i) => this.note(m, 0.38, i * 0.06)); }
   nope() { this.note(48, 0.22); }
   // a light double ping when coins land in the chest
+  reveal() { [67, 72, 76, 79, 84, 88].forEach((m, i) => this.note(m, 0.34, i * 0.08)); }
   coin() { [88, 91].forEach((m, i) => this.note(m, 0.18, i * 0.05)); }
 }
