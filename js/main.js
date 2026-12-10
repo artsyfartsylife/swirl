@@ -4,6 +4,7 @@ import { solve } from './solver.js';
 import { Sound } from './audio.js';
 import { QUOTES, quoteAt } from './quotes.js';
 import { PARS } from './pars.js';
+import { drawXmas } from './xmas.js';
 
 // ordered so that colors next to each other in the list look very different
 const PALETTE = ['#e8434f', '#5cc6f2', '#ffd23f', '#8d52d6', '#7cc242', '#f59a23', '#3757d6', '#f27bbf', '#15a394', '#8a5a3c'];
@@ -89,7 +90,9 @@ function layout() {
   }
   const { r, w } = best;
   const h = w * 3.3, gap = w * 0.5, rowGap = w * 0.7;
-  unit = h * 0.235; // four layers fill the tube nearly to the rim
+  // liquid fills the round body right up to where the shoulder starts curving in
+  const g = bottleGeo(w, h);
+  unit = (h - g.s - (g.yS + w * 0.04)) / CAP;
   const perRow = [];
   let left = n;
   for (let i = 0; i < r; i++) { const k = Math.ceil(left / (r - i)); perRow.push(k); left -= k; }
@@ -111,7 +114,7 @@ function build() {
     el.className = 'tube';
     el.setAttribute('role', 'button');
     el.setAttribute('aria-label', 'Tube ' + (i + 1));
-    el.innerHTML = '<div class="cork"></div><div class="glass"><div class="liq"></div><div class="shine"></div></div><div class="lip"></div>';
+    el.innerHTML = '<svg class="back" aria-hidden="true"></svg><div class="liq"></div><svg class="front" aria-hidden="true"></svg><div class="cork"></div>';
     board.appendChild(el);
     return el;
   });
@@ -122,9 +125,45 @@ function place() {
   els.forEach((el, i) => {
     const p = pos[i];
     Object.assign(el.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px' });
-    el.querySelector('.glass').style.borderRadius = `6px 6px ${p.w / 2}px ${p.w / 2}px`;
+    drawBottle(el, p.w, p.h);
   });
   renderAll();
+}
+
+// ---------- bottle shape ----------
+// A round glass bottle: short neck with a rim, curved shoulders, round bottom.
+function bottleGeo(w, h) {
+  const s = 1.5, nw = w * 0.5, xL = (w - nw) / 2, xR = (w + nw) / 2;
+  const yTop = w * 0.07, yN = w * 0.4, yS = yN + w * 0.34, br = w * 0.3;
+  return { s, nw, xL, xR, yTop, yN, yS, br };
+}
+const f1 = (v) => Math.round(v * 10) / 10;
+function bottleD(w, h) {
+  const { s, xL, xR, yTop, yN, yS, br } = bottleGeo(w, h);
+  const P = (x, y) => f1(x) + ' ' + f1(y);
+  return `M${P(xL, yTop)} L${P(xL, yN)} C${P(xL, yN + w * 0.2)} ${P(s, yS - w * 0.2)} ${P(s, yS)} ` +
+    `L${P(s, h - br)} Q${P(s, h - s)} ${P(s + br, h - s)} L${P(w - s - br, h - s)} Q${P(w - s, h - s)} ${P(w - s, h - br)} ` +
+    `L${P(w - s, yS)} C${P(w - s, yS - w * 0.2)} ${P(xR, yN + w * 0.2)} ${P(xR, yN)} L${P(xR, yTop)} Z`;
+}
+function drawBottle(el, w, h) {
+  const g = bottleGeo(w, h), d = bottleD(w, h);
+  const vb = `0 0 ${f1(w)} ${f1(h)}`;
+  const back = el.querySelector('.back'), front = el.querySelector('.front'), liq = el.querySelector('.liq');
+  back.setAttribute('viewBox', vb);
+  front.setAttribute('viewBox', vb);
+  back.innerHTML = `<path class="body" d="${d}"/>`;
+  const rw = g.nw + w * 0.16, rh = w * 0.14;
+  const shineX = w * 0.17, shineW = Math.max(3, w * 0.085);
+  front.innerHTML =
+    `<path class="outline" d="${d}"/>` +
+    `<rect class="shine" x="${f1(shineX)}" y="${f1(g.yS + w * 0.12)}" width="${f1(shineW)}" height="${f1(h - g.yS - w * 0.75)}" rx="${f1(shineW / 2)}"/>` +
+    `<rect class="shine soft" x="${f1(w * 0.72)}" y="${f1(g.yS + w * 0.25)}" width="${f1(shineW * 0.6)}" height="${f1((h - g.yS) * 0.3)}" rx="${f1(shineW * 0.3)}"/>` +
+    `<rect class="shine" x="${f1(g.xL + g.nw * 0.18)}" y="${f1(g.yTop + rh * 0.9)}" width="${f1(shineW * 0.7)}" height="${f1(g.yN - g.yTop - rh)}" rx="${f1(shineW * 0.35)}"/>` +
+    `<rect class="rim" x="${f1((w - rw) / 2)}" y="${f1(g.yTop - rh * 0.55)}" width="${f1(rw)}" height="${f1(rh)}" rx="${f1(rh * 0.45)}"/>`;
+  const clip = `path('${d}')`;
+  liq.style.clipPath = clip;
+  liq.style.webkitClipPath = clip;
+  el.style.setProperty('--e', f1(w * 0.26) + 'px');
 }
 
 function shade(hex, f) {
@@ -141,7 +180,7 @@ function runDiv(liq, color, from, count, top) {
   d.style.height = count * unit + (top ? 0 : 1.5) + 'px';
   const col = colorOf(color);
   d.style.background = col;
-  if (top) d.style.setProperty('--surf', shade(col, 0.4));
+  if (top) { d.style.setProperty('--surf', shade(col, 0.45)); d.style.setProperty('--surf2', shade(col, 0.15)); }
   liq.appendChild(d);
   return d;
 }
@@ -706,6 +745,7 @@ function refit(force) {
   if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
   finishAnim();
   place();
+  drawXmas();
 }
 function refitSoon() {
   requestAnimationFrame(() => refit());
@@ -720,6 +760,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refi
 loadCoins();
 if (!restore()) { start = parseLevel(1); tubes = clone(start); }
 build();
+drawXmas();
 syncPicker();
 showQuote();
 if (level === 1 && history.length === 0) toast('Tap a tube, then tap where to pour', 3500);
