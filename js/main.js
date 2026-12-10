@@ -297,8 +297,8 @@ function place() {
     drawBottle(el, p.w, p.h);
     const sh = shades[i];
     if (sh) {
-      const sw = p.w * 1.3, shh = p.w * 0.34;
-      Object.assign(sh.style, { left: p.x + (p.w - sw) / 2 + 'px', top: p.y + p.h - shh * 0.5 + 'px', width: sw + 'px', height: shh + 'px' });
+      const sw = p.w * 1.45, shh = p.w * 0.42;
+      Object.assign(sh.style, { left: p.x + (p.w - sw) / 2 + p.w * 0.06 + 'px', top: p.y + p.h - shh * 0.45 + 'px', width: sw + 'px', height: shh + 'px' });
       syncShade(i);
     }
   });
