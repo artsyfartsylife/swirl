@@ -178,7 +178,7 @@ function build() {
   cabWasOpen = cabs.map((c) => cabOpen(c));
   cabEls.forEach((d, j) => d.classList.toggle('pulse', cabPulse && !cabWasOpen[j]));
   if (window.MutationObserver) {
-    shadeObs = new MutationObserver((list) => list.forEach((m) => syncShade(els.indexOf(m.target))));
+    shadeObs = new window.MutationObserver((list) => list.forEach((m) => syncShade(els.indexOf(m.target))));
     els.forEach((el) => shadeObs.observe(el, { attributes: true, attributeFilter: ['class'] }));
   }
   tipEl = null;
