@@ -39,30 +39,42 @@ function draw() {
 
   // ---- top garland ----
   const n = Math.max(3, Math.round(W / 130));
-  const y0 = t + 2, sag = 15;
+  const y0 = t + 4, sag = 12;
   const greens = ['#1f6b3a', '#2a8547', '#185a31', '#33994f'];
   const baubles = ['#e23b4a', '#f4c03e', '#e23b4a', '#4fb3e8', '#f4c03e'];
   let pine = '', balls = '', bows = '';
+  const yAt = (x) => { const i = Math.min(n - 1, Math.floor((x / W) * n)); const u = (x - (i * W) / n) / (W / n); return y0 + 4 * sag * u * (1 - u); };
   for (let i = 0; i < n; i++) {
-    const xa = (i * W) / n, xb = ((i + 1) * W) / n, xm = (xa + xb) / 2;
-    const steps = Math.ceil((xb - xa) / 5);
+    const xa = (i * W) / n, xb = ((i + 1) * W) / n;
+    const steps = Math.ceil((xb - xa) / 4);
     for (let k = 0; k <= steps; k++) {
       const u = k / steps;
       const x = xa + (xb - xa) * u;
       const y = y0 + 4 * sag * u * (1 - u);
-      for (let j = 0; j < 2; j++) {
-        const rx = 6 + rand() * 4, ry = 2.2 + rand() * 1.4, a = rand() * 180;
-        const ox = (rand() - 0.5) * 6, oy = (rand() - 0.5) * 7;
-        pine += `<ellipse cx="${r1(x + ox)}" cy="${r1(y + oy)}" rx="${r1(rx)}" ry="${r1(ry)}" fill="${greens[(k + j * 2) % 4]}" transform="rotate(${r1(a)} ${r1(x + ox)} ${r1(y + oy)})"/>`;
+      for (let j = 0; j < 3; j++) {
+        const rx = 7 + rand() * 5, ry = 2.6 + rand() * 1.8, a = rand() * 180;
+        const ox = (rand() - 0.5) * 8, oy = (rand() - 0.5) * 10;
+        pine += `<ellipse cx="${r1(x + ox)}" cy="${r1(y + oy)}" rx="${r1(rx)}" ry="${r1(ry)}" fill="${greens[(k + j) % 4]}" transform="rotate(${r1(a)} ${r1(x + ox)} ${r1(y + oy)})"/>`;
       }
     }
-    const by = y0 + sag + 5, col = baubles[i % baubles.length];
-    balls += `<line x1="${r1(xm)}" y1="${r1(y0 + sag - 2)}" x2="${r1(xm)}" y2="${r1(by + 8)}" stroke="#d8c58a" stroke-width="1"/>` +
-      `<rect x="${r1(xm - 2.5)}" y="${r1(by + 6)}" width="5" height="4" rx="1" fill="#e9d27a"/>` +
-      `<circle cx="${r1(xm)}" cy="${r1(by + 17)}" r="8" fill="${col}"/>` +
-      `<circle cx="${r1(xm)}" cy="${r1(by + 17)}" r="8" fill="url(#xm-ball)"/>`;
     if (i > 0) bows += bow(xa, y0 + 1);
   }
+  // baubles hang in the open spaces between the top buttons and the title
+  const spots = [];
+  const gapL = [118, W / 2 - 40], gapR = [W / 2 + 40, W - 118];
+  for (const [a, b2] of [gapL, gapR]) {
+    const wgap = b2 - a;
+    if (wgap < 24) continue;
+    const k = Math.max(1, Math.floor(wgap / 70));
+    for (let j = 0; j < k; j++) spots.push(a + (wgap * (j + 0.5)) / k);
+  }
+  spots.forEach((x, i) => {
+    const yg = yAt(x) + 2, by = yg + 6 + (i % 2) * 6, col = baubles[i % baubles.length];
+    balls += `<line x1="${r1(x)}" y1="${r1(yg)}" x2="${r1(x)}" y2="${r1(by)}" stroke="#d8c58a" stroke-width="1"/>` +
+      `<rect x="${r1(x - 2.5)}" y="${r1(by - 1)}" width="5" height="4" rx="1" fill="#e9d27a"/>` +
+      `<circle cx="${r1(x)}" cy="${r1(by + 10)}" r="8" fill="${col}"/>` +
+      `<circle cx="${r1(x)}" cy="${r1(by + 10)}" r="8" fill="url(#xm-ball)"/>`;
+  });
   out += `<defs><radialGradient id="xm-ball" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".85"/>` +
     `<stop offset=".25" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></radialGradient>` +
     `<radialGradient id="xm-glow"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`;

@@ -92,7 +92,7 @@ function layout() {
   const h = w * 3.3, gap = w * 0.5, rowGap = w * 0.7;
   // liquid fills the round body right up to where the shoulder starts curving in
   const g = bottleGeo(w, h);
-  unit = (h - g.s - (g.yS + w * 0.04)) / CAP;
+  unit = (h - g.s - (g.yS - w * 0.06)) / CAP;
   const perRow = [];
   let left = n;
   for (let i = 0; i < r; i++) { const k = Math.ceil(left / (r - i)); perRow.push(k); left -= k; }
