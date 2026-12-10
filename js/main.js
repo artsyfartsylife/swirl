@@ -20,7 +20,7 @@ let level = 1, maxLevel = 1;
 let start = [], tubes = [], history = [];
 let cabs = [], cabEls = [], cabWasOpen = [], cabTimers = [];
 let selected = -1, won = false;
-let els = [], pos = [], unit = 0;
+let els = [], pos = [], unit = 0, shades = [], shadeObs = null;
 let gen = 0;
 let winTimer = null;
 let hintPair = null;
@@ -142,6 +142,15 @@ function layout() {
 
 function build() {
   board.innerHTML = '';
+  if (shadeObs) shadeObs.disconnect();
+  // a soft shadow on the floor under each bottle, kept apart from the bottle
+  // so it stays put (and fades) when the bottle lifts or pours
+  shades = tubes.map(() => {
+    const s = document.createElement('div');
+    s.className = 'shade';
+    board.appendChild(s);
+    return s;
+  });
   els = tubes.map((_, i) => {
     const el = document.createElement('div');
     el.className = 'tube';
@@ -168,6 +177,10 @@ function build() {
   });
   cabWasOpen = cabs.map((c) => cabOpen(c));
   cabEls.forEach((d, j) => d.classList.toggle('pulse', cabPulse && !cabWasOpen[j]));
+  if (window.MutationObserver) {
+    shadeObs = new MutationObserver((list) => list.forEach((m) => syncShade(els.indexOf(m.target))));
+    els.forEach((el) => shadeObs.observe(el, { attributes: true, attributeFilter: ['class'] }));
+  }
   tipEl = null;
   place();
 }
@@ -269,12 +282,25 @@ function revealCab(j) {
   }, 700);
   toast(cabs.length > 1 ? 'A cabinet opened! Two more bottles to sort' : 'Cabinet open! Two more bottles to sort', 2200);
 }
+function syncShade(i) {
+  const s = shades[i], el = els[i];
+  if (!s || !el) return;
+  s.classList.toggle('lifted', el.classList.contains('up'));
+  s.classList.toggle('away', el.classList.contains('pouring'));
+  s.classList.toggle('hide', el.classList.contains('locked'));
+}
 function place() {
   layout();
   els.forEach((el, i) => {
     const p = pos[i];
     Object.assign(el.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px' });
     drawBottle(el, p.w, p.h);
+    const sh = shades[i];
+    if (sh) {
+      const sw = p.w * 1.3, shh = p.w * 0.34;
+      Object.assign(sh.style, { left: p.x + (p.w - sw) / 2 + 'px', top: p.y + p.h - shh * 0.5 + 'px', width: sw + 'px', height: shh + 'px' });
+      syncShade(i);
+    }
   });
   placeCabs();
   renderAll();
@@ -301,11 +327,18 @@ function drawBottle(el, w, h) {
   const back = el.querySelector('.back'), front = el.querySelector('.front'), liq = el.querySelector('.liq');
   back.setAttribute('viewBox', vb);
   front.setAttribute('viewBox', vb);
-  back.innerHTML = `<path class="body" d="${d}"/>`;
+  back.innerHTML = '<defs><linearGradient id="glassG" x1="0" x2="1" y1="0" y2="0">' +
+    '<stop offset="0" stop-color="#cfe0ff" stop-opacity=".26"/><stop offset=".18" stop-color="#cfe0ff" stop-opacity=".07"/>' +
+    '<stop offset=".7" stop-color="#cfe0ff" stop-opacity=".04"/><stop offset="1" stop-color="#cfe0ff" stop-opacity=".22"/></linearGradient></defs>' +
+    `<path class="body" d="${d}"/>`;
   const rw = g.nw + w * 0.16, rh = w * 0.14;
   const shineX = w * 0.17, shineW = Math.max(3, w * 0.085);
+  const by = h - w * 0.11;
   front.innerHTML =
+    `<path class="thick" d="${d}"/>` +
     `<path class="outline" d="${d}"/>` +
+    `<path class="base" d="M${f1(w * 0.2)} ${f1(by)} Q${f1(w / 2)} ${f1(by + w * 0.12)} ${f1(w * 0.8)} ${f1(by)}"/>` +
+    `<ellipse class="spec" cx="${f1(w * 0.3)}" cy="${f1(h - w * 0.13)}" rx="${f1(w * 0.07)}" ry="${f1(w * 0.035)}"/>` +
     `<rect class="shine" x="${f1(shineX)}" y="${f1(g.yS + w * 0.12)}" width="${f1(shineW)}" height="${f1(h - g.yS - w * 0.75)}" rx="${f1(shineW / 2)}"/>` +
     `<rect class="shine soft" x="${f1(w * 0.72)}" y="${f1(g.yS + w * 0.25)}" width="${f1(shineW * 0.6)}" height="${f1((h - g.yS) * 0.3)}" rx="${f1(shineW * 0.3)}"/>` +
     `<rect class="shine" x="${f1(g.xL + g.nw * 0.18)}" y="${f1(g.yTop + rh * 0.9)}" width="${f1(shineW * 0.7)}" height="${f1(g.yN - g.yTop - rh)}" rx="${f1(shineW * 0.35)}"/>` +
@@ -377,6 +410,7 @@ function finishOne(an) {
   an.timers.forEach(clearTimeout);
   an.extra.forEach((x) => x.remove());
   an.el.style.zIndex = '';
+  an.el.classList.remove('pouring');
   if (an.gen === gen) {
     an.tubes.forEach((i) => { if (els[i]) renderTube(i, tubes[i]); });
     if (an.after) an.after();
@@ -399,6 +433,7 @@ function animatePour(a, b, before, n, after) {
   // the emptier the tube, the further it tips
   const ang = dir * (52 + (CAP - before[a].length) * 9);
   el.classList.remove('up');
+  el.classList.add('pouring');
   el.style.zIndex = '12';
   el.style.transformOrigin = '50% 0';
   const glide = 'cubic-bezier(.45,0,.25,1)';
