@@ -247,3 +247,5 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .cabtip.hide { opacity: 0; }
 @keyframes tipin { from { opacity: 0; transform: translateY(8px) scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .cab.pulse .lock svg, .cab.pulse .lock::after { animation: none; } }
+.cab .lock::before { content: ""; position: absolute; left: 50%; top: 64%; width: 125%; aspect-ratio: 1; border-radius: 50%; z-index: -1;
+  transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(255,246,222,.75) 0, rgba(255,246,222,.35) 45%, rgba(255,246,222,0) 70%); pointer-events: none; }
