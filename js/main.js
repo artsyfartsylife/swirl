@@ -1,4 +1,4 @@
-import { CAP, pourCount, pour, isDone, isSolved, usefulMoves, clone } from './rules.js';
+import { CAP, pourCount, pour, isDone, isSolved, usefulMoves, clone, setBoard, capsFor, capOf } from './rules.js';
 import { LEVELS } from './levels.js';
 import { solve } from './solver.js';
 import { Sound } from './audio.js';
@@ -17,7 +17,7 @@ const board = $('board');
 const sound = new Sound('sounds/');
 
 let level = 1, maxLevel = 1;
-let start = [], tubes = [], history = [];
+let start = [], tubes = [], history = [], caps = [];  // caps: bottle sizes, tall bottles hold more
 let cabs = [], cabEls = [], cabWasOpen = [], cabTimers = [];
 let selected = -1, won = false;
 let els = [], pos = [], unit = 0, shades = [], shadeObs = null;
@@ -43,10 +43,12 @@ function parseLevel(n) {
     c.fill.forEach((f) => t.push(f.slice()));
     return { lock: c.lock, idx: [i, i + 1] };
   });
+  caps = capsFor(t);
+  setBoard(caps, t);
   return t;
 }
 // A cabinet opens once any bottle is finished in its lock's color.
-function cabOpen(c, t = tubes) { return t.some((x) => isDone(x) && x[0] === c.lock); }
+function cabOpen(c, t = tubes) { return t.some((x, i) => isDone(x, i) && x[0] === c.lock); }
 function lockedSet(t = tubes) {
   const s = new Set();
   cabs.forEach((c) => { if (!cabOpen(c, t)) c.idx.forEach((i) => s.add(i)); });
@@ -78,7 +80,7 @@ function restore() {
     if (Array.isArray(d.tubes) && sameColors(d.tubes, start) && !isSolved(d.tubes)) {
       tubes = d.tubes;
       extra = Math.max(0, Math.min(MAX_EXTRA, d.extra | 0));
-      for (let k = 0; k < extra; k++) start.push([]);
+      for (let k = 0; k < extra; k++) { start.push([]); caps.push(CAP); }
       const hist = d.history || [];
       history = hist.filter((h) => Array.isArray(h) && sameColors(h, start) && h.length === tubes.length);
       const ps = Array.isArray(d.pourStack) ? d.pourStack : [];
@@ -96,26 +98,46 @@ function restore() {
 function layout() {
   const W = board.clientWidth, H = board.clientHeight;
   const n = tubes.length;
+  // a tall bottle is taller by its extra layers; one layer is about 0.655 of
+  // a bottle's width, so rows with a tall bottle get that much more room
+  const UNIT_W = 0.655;
   let best = null;
   for (let r = 1; r <= 3; r++) {
     const cols = Math.ceil(n / r);
     if (r > 1 && Math.ceil(n / (r - 1)) <= 4) continue;
+    const rows = rowsFor(r);
+    const extraW = rows.reduce((sum, row) => sum + Math.max(0, ...row.map((i) => capOf(i) - CAP)) * UNIT_W, 0);
     const wW = (W - 24) / (cols + (cols - 1) * 0.5);
-    const wH = H / (r * 3.3 + (r - 1) * 0.7 + 1.0);
+    const wH = H / (r * 3.3 + extraW + (r - 1) * 0.7 + 1.0);
     const w = Math.min(wW, wH, 70);
-    if (!best || w > best.w + 2) best = { r, cols, w };
+    if (!best || w > best.w + 2) best = { r, cols, w, rows };
   }
-  const { r, w } = best;
+  const { w, rows } = best;
   const h = w * 3.3, gap = w * 0.5, rowGap = w * 0.7;
   // liquid fills the round body right up to where the shoulder starts curving in
   const g = bottleGeo(w, h);
   unit = (h - g.s - (g.yS - w * 0.06)) / CAP;
+  const hOf = (i) => h + (capOf(i) - CAP) * unit;
+  const rowH = rows.map((row) => Math.max(h, ...row.map(hOf)));
+  const totalH = rowH.reduce((a, b) => a + b, 0) + (rows.length - 1) * rowGap;
+  let y = (H - totalH) / 2 + w * 0.4;
+  pos = new Array(n);
+  rows.forEach((row, ri) => {
+    const k = row.length;
+    const rowW = k * w + (k - 1) * gap;
+    let x = (W - rowW) / 2;
+    // bottles stand on the same floor; a tall one reaches higher
+    for (const i of row) { const hi = hOf(i); pos[i] = { x, y: y + rowH[ri] - hi, w, h: hi, gap }; x += w + gap; }
+    y += rowH[ri] + rowGap;
+  });
+}
+// which bottles go in each of r rows; cabinets cover two bottles side by
+// side, so their pairs never split across rows
+function rowsFor(r) {
+  const n = tubes.length;
   const perRow = [];
   let left = n;
   for (let i = 0; i < r; i++) { const k = Math.ceil(left / (r - i)); perRow.push(k); left -= k; }
-  const totalH = r * h + (r - 1) * rowGap;
-  let y = (H - totalH) / 2 + w * 0.4;
-  // cabinets cover two bottles side by side, so their pairs never split across rows
   const pairs = cabs.map((c) => c.idx);
   const inPair = new Set(pairs.flat());
   const singles = tubes.map((_, i) => i).filter((i) => !inPair.has(i));
@@ -130,14 +152,7 @@ function layout() {
   }
   while (pi < pairs.length) rows[rows.length - 1].push(...pairs[pi++]);
   while (si < singles.length) rows[rows.length - 1].push(singles[si++]);
-  pos = new Array(n);
-  for (const row of rows) {
-    const k = row.length;
-    const rowW = k * w + (k - 1) * gap;
-    let x = (W - rowW) / 2;
-    for (const i of row) { pos[i] = { x, y, w, h, gap }; x += w + gap; }
-    y += h + rowGap;
-  }
+  return rows.filter((row) => row.length);
 }
 
 function build() {
@@ -382,7 +397,7 @@ function renderTube(i, contents, moving = 0, markDone = true) {
     k = e + 1;
   }
   const piece = moving ? runDiv(liq, contents[contents.length - 1], fixed, moving, true) : null;
-  if (markDone) els[i].classList.toggle('done', isDone(contents));
+  if (markDone) els[i].classList.toggle('done', isDone(contents, i));
   return piece;
 }
 function renderAll() {
@@ -396,6 +411,7 @@ function renderAll() {
   $('level-label').textContent = 'Level ' + level;
   showPours();
   $('btn-undo').classList.toggle('off', history.length === 0);
+  syncShop();
 }
 
 // ---------- animation ----------
@@ -431,7 +447,7 @@ function animatePour(a, b, before, n, after) {
   const dx = mouthX - (pa.x + pa.w / 2), dy = mouthY - pa.y;
   const lift = el.classList.contains('up') ? -0.18 * pa.h : 0;
   // the emptier the tube, the further it tips
-  const ang = dir * (52 + (CAP - before[a].length) * 9);
+  const ang = dir * (52 + Math.max(0, CAP - before[a].length) * 9);
   el.classList.remove('up');
   el.classList.add('pouring');
   el.style.zIndex = '12';
@@ -561,7 +577,7 @@ function tap(i) {
   }
   if (selected === -1) {
     if (!tubes[i].length) return;
-    if (isDone(tubes[i])) { nope(i); return; } // corked and finished
+    if (isDone(tubes[i], i)) { nope(i); return; } // corked and finished
     selected = i;
     els[i].classList.add('up');
     return;
@@ -593,7 +609,7 @@ function doPour(a, b) {
   selected = -1;
   hideToast();
   $('btn-undo').classList.remove('off');
-  const finished = isDone(tubes[b]) && !isDone(before[b]);
+  const finished = isDone(tubes[b], b) && !isDone(before[b], b);
   const solvedNow = isSolved(tubes);
   if (solvedNow) {
     won = true;
@@ -612,7 +628,8 @@ function doPour(a, b) {
 // pours are still possible (the solver proves it; locked cabinets count)
 function isStuck() {
   if (won || isSolved(tubes)) return false;
-  if (usefulMoves(visibleIdx().map((i) => tubes[i])).length === 0) return true;
+  const vis = visibleIdx();
+  if (usefulMoves(vis.map((i) => tubes[i]), vis).length === 0) return true;
   return solve(tubes, { locks: cabs }) === null;
 }
 function checkStuck() {
@@ -662,8 +679,25 @@ function loadLevel(n) {
   syncPicker();
   save();
   showQuote();
+  tallIntro();
 }
 function nextLevel() { hideToast(); loadLevel(level + 1); }
+// The first two tall-bottle levels say what a tall bottle is for.
+const TKEY = 'swirl:tallIntro';
+function tallIntro() {
+  const big = Math.max(...caps);
+  if (big <= CAP || history.length) return;
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(TKEY) || '[]'); } catch (e) {}
+  if (!Array.isArray(seen)) seen = [];
+  if (!seen.includes(level)) {
+    if (seen.length >= 2) return;
+    seen.push(level);
+    try { localStorage.setItem(TKEY, JSON.stringify(seen)); } catch (e) {}
+  }
+  const n = caps.filter((c) => c > CAP).length;
+  setTimeout(() => toast(n > 1 ? 'Two tall bottles! Each one fits all of one color.' : 'A tall bottle! It holds ' + big + ', and one color has exactly ' + big + ' to fill it.', 4200), 900);
+}
 
 function undo() {
   if (won) return;
@@ -805,7 +839,7 @@ function showPours(bump) {
   if (bump) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 }
 function loadCoins() { try { coins = Math.max(0, parseInt(localStorage.getItem(COIN_KEY), 10) || 0); } catch (e) { coins = 0; } shownCoins = coins; drawCoins(); }
-function saveCoins() { try { localStorage.setItem(COIN_KEY, String(coins)); } catch (e) {} }
+function saveCoins() { try { localStorage.setItem(COIN_KEY, String(coins)); } catch (e) {} syncShop(); }
 function drawCoins(bump) {
   $('coin-count').textContent = String(shownCoins);
   if (bump) { const c = $('coins'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
@@ -866,16 +900,23 @@ function flyCoins(gain, big) {
   if (ga && ga.finished) ga.finished.then(() => g.remove(), () => g.remove()); else setTimeout(() => g.remove(), 2700);
 }
 function syncBottle() {
-  const btn = $('stuck-bottle');
-  btn.hidden = extra >= MAX_EXTRA;
-  $('stuck-msg').textContent = extra >= MAX_EXTRA
-    ? "There's no way to finish from here. Undo a few pours or start again."
-    : coins < BOTTLE_PRICE
-      ? "There's no way to finish from here. An extra bottle costs 100 coins, or undo a few pours."
-      : "There's no way to finish from here. Buy an extra bottle for 100 coins?";
+  const btn = $('stuck-bottle'), sh = $('stuck-shuffle');
+  const canB = extra < MAX_EXTRA, canS = canShuffle();
+  btn.hidden = !canB;
+  sh.hidden = !canS;
   btn.disabled = coins < BOTTLE_PRICE;
+  sh.disabled = coins < SHUFFLE_PRICE;
   $('bottle-price').textContent = String(BOTTLE_PRICE);
   $('bottle-text').textContent = coins < BOTTLE_PRICE ? 'Extra bottle (you have ' + coins + ')' : 'Buy extra bottle';
+  $('shuffle-text').textContent = coins < SHUFFLE_PRICE ? 'Shuffle the colors (you have ' + coins + ')' : 'Shuffle the colors';
+  const head = "There's no way to finish from here. ";
+  let msg;
+  if (canB && canS) msg = coins >= BOTTLE_PRICE ? 'Buy an extra bottle for 100 coins, or shuffle the colors for 50?'
+    : 'An extra bottle costs 100 coins and a shuffle costs 50, or undo a few pours.';
+  else if (canB) msg = coins >= BOTTLE_PRICE ? 'Buy an extra bottle for 100 coins?' : 'An extra bottle costs 100 coins, or undo a few pours.';
+  else if (canS) msg = 'Shuffle the colors for 50 coins, or undo a few pours.';
+  else msg = 'Undo a few pours or start again.';
+  $('stuck-msg').textContent = head + msg;
 }
 // Spend coins on one more empty bottle for this level. It stays through
 // undo and restart until the level changes.
@@ -885,7 +926,7 @@ function buyBottle() {
   coins -= BOTTLE_PRICE; shownCoins = coins;
   saveCoins(); drawCoins(true);
   extra++;
-  tubes.push([]); start.push([]);
+  tubes.push([]); start.push([]); caps.push(CAP);
   history.forEach((h) => h.push([]));
   selected = -1;
   showStuck(false);
@@ -897,6 +938,105 @@ function buyBottle() {
   return true;
 }
 $('stuck-bottle').addEventListener('click', () => { sound.unlock(); buyBottle(); });
+$('stuck-shuffle').addEventListener('click', () => { sound.unlock(); shuffleColors(); });
+
+// ---------- shuffle ----------
+// Nate (Dec 10): 50 coins to reshuffle the colors in the bottles still in
+// play. Finished and locked bottles stay as they are, and each bottle keeps
+// how full it is. Only a mix that can still be finished is used; undo brings
+// the old mix back.
+const SHUFFLE_PRICE = 50;
+function shuffleSpots() {
+  const L = lockedSet();
+  return tubes.map((_, i) => i).filter((i) => !L.has(i) && tubes[i].length && !isDone(tubes[i], i));
+}
+function canShuffle() {
+  const idx = shuffleSpots();
+  return idx.length >= 2 && new Set(idx.flatMap((i) => tubes[i])).size >= 2;
+}
+function findShuffle() {
+  const idx = shuffleSpots();
+  const pool = idx.flatMap((i) => tubes[i]);
+  const now = idx.map((i) => tubes[i].join()).join('|');
+  let best = null, bestLen = Infinity, fallback = null;
+  for (let tries = 0, found = 0; tries < 60 && found < 6; tries++) {
+    const p = pool.slice();
+    for (let k = p.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [p[k], p[j]] = [p[j], p[k]]; }
+    const t = clone(tubes);
+    let at = 0;
+    idx.forEach((i) => { const n = tubes[i].length; t[i] = p.slice(at, at + n); at += n; });
+    if (idx.map((i) => t[i].join()).join('|') === now) continue;
+    // a fresh mix, not one that hands over finished bottles
+    if (tries < 40 && idx.some((i) => isDone(t[i], i))) continue;
+    const r = solve(t, { locks: cabs, runs: 30, limit: 20000 });
+    if (r && r.length) { found++; if (r.length < bestLen) { best = t; bestLen = r.length; } }
+    else if (r === undefined && !fallback) fallback = t;
+  }
+  return best || fallback;
+}
+function shuffleColors() {
+  if (won) return false;
+  finishAnim();
+  clearHint();
+  if (coins < SHUFFLE_PRICE) { toast('A shuffle costs 50 coins. You have ' + coins + '.', 2000); return false; }
+  if (!canShuffle()) { toast('Nothing left to shuffle', 1600); return false; }
+  const t = findShuffle();
+  if (!t) { toast("Couldn't find a better mix. No coins spent.", 2200); return false; }
+  coins -= SHUFFLE_PRICE; shownCoins = coins;
+  saveCoins(); drawCoins(true);
+  history.push(clone(tubes));
+  pourStack.push(pours);
+  const moved = shuffleSpots();
+  tubes = t;
+  selected = -1;
+  showStuck(false);
+  setPulse(false);
+  renderAll();
+  moved.forEach((i) => { els[i].classList.remove('mixing'); void els[i].offsetWidth; els[i].classList.add('mixing'); });
+  setTimeout(() => moved.forEach((i) => els[i] && els[i].classList.remove('mixing')), 600);
+  sound.pour(colorIdx(t[moved[0]][t[moved[0]].length - 1]));
+  save();
+  toast('Colors shuffled. Undo brings the old mix back.', 2200);
+  return true;
+}
+
+// ---------- buy anytime ----------
+// The bar's bottle and shuffle buttons work at any point in a level. Each
+// asks once before spending coins.
+let shopWhat = '';
+function syncShop() {
+  const full = extra >= MAX_EXTRA;
+  $('btn-bottle').classList.toggle('off', full || coins < BOTTLE_PRICE);
+  $('btn-shuffle').classList.toggle('off', coins < SHUFFLE_PRICE);
+}
+function openShop(what) {
+  if (won) return;
+  shopWhat = what;
+  const bottle = what === 'bottle';
+  const price = bottle ? BOTTLE_PRICE : SHUFFLE_PRICE;
+  if (bottle && extra >= MAX_EXTRA) { toast('This level already has ' + MAX_EXTRA + ' extra bottles', 1800); return; }
+  if (!bottle && !canShuffle()) { toast('Nothing left to shuffle', 1600); return; }
+  $('shop-title').textContent = bottle ? 'Extra bottle' : 'Shuffle the colors';
+  $('shop-msg').textContent = coins < price
+    ? (bottle ? 'An extra bottle costs 100 coins. You have ' + coins + '. Finish levels to earn more.'
+              : 'A shuffle costs 50 coins. You have ' + coins + '. Finish levels to earn more.')
+    : (bottle ? 'Add an empty bottle to this level for 100 coins? It stays until you move on.'
+              : 'Mix up the colors in the bottles still in play for 50 coins? Finished bottles stay put.');
+  $('shop-yes-text').textContent = bottle ? 'Buy bottle' : 'Shuffle';
+  $('shop-price').textContent = String(price);
+  $('shop-yes').disabled = coins < price;
+  $('shop').hidden = false;
+}
+function closeShop() { $('shop').hidden = true; shopWhat = ''; }
+$('btn-bottle').addEventListener('click', () => { sound.unlock(); openShop('bottle'); });
+$('btn-shuffle').addEventListener('click', () => { sound.unlock(); openShop('shuffle'); });
+$('shop-no').addEventListener('click', closeShop);
+$('shop').addEventListener('click', (e) => { if (e.target === $('shop')) closeShop(); });
+$('shop-yes').addEventListener('click', () => {
+  const what = shopWhat;
+  closeShop();
+  if (what === 'bottle') buyBottle(); else if (what === 'shuffle') shuffleColors();
+});
 
 // ---------- quotes ----------
 const QKEY = 'swirl:quote';
@@ -972,11 +1112,11 @@ drawXmas();
 syncPicker();
 showQuote();
 if (level === 1 && history.length === 0) toast('Tap a tube, then tap where to pour', 3500);
-else checkStuck();
+else if (!checkStuck()) tallIntro();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
 
 // for tests
-window.__swirl = { get tubes() { return tubes; }, get level() { return level; }, get history() { return history; }, tap, undo, restart, hint, loadLevel, get pos() { return pos; }, get selected() { return selected; }, get quote() { return $('quote').textContent; }, get stuckShown() { return !$('stuck').hidden; }, isStuck, checkStuck, quoteAt, buyBottle, get coins() { return coins; }, set coins(v) { coins = v; shownCoins = v; saveCoins(); drawCoins(); }, get pours() { return pours; }, get tipShown() { return !!tipEl; }, get par() { return parFor(level); } };
+window.__swirl = { get tubes() { return tubes; }, get level() { return level; }, get history() { return history; }, tap, undo, restart, hint, loadLevel, get pos() { return pos; }, get selected() { return selected; }, get quote() { return $('quote').textContent; }, get stuckShown() { return !$('stuck').hidden; }, isStuck, checkStuck, quoteAt, buyBottle, get coins() { return coins; }, set coins(v) { coins = v; shownCoins = v; saveCoins(); drawCoins(); }, get pours() { return pours; }, get tipShown() { return !!tipEl; }, get par() { return parFor(level); }, shuffleColors, openShop, get caps() { return caps; }, get extra() { return extra; } };

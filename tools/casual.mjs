@@ -1,6 +1,6 @@
 // How a casual player fares: mostly pours onto a matching color, uses an empty
 // tube when nothing matches, and doesn't plan ahead. Returns share of wins.
-import { CAP, pour, isSolved, usefulMoves, clone, topRun } from '../js/rules.js';
+import { capOf, pour, isSolved, usefulMoves, clone, topRun } from '../js/rules.js';
 
 export function casualRate(start, runs, rnd) {
   let wins = 0, total = 0, best = null;
@@ -16,7 +16,7 @@ export function casualRate(start, runs, rnd) {
         const d = t[m[1]];
         if (!d.length) return 1;
         let s = 3;
-        if (d.length + m[2] === CAP && topRun(d) === d.length) s += 2; // finishes a tube
+        if (d.length + m[2] === capOf(m[1]) && topRun(d) === d.length) s += 2; // finishes a tube
         if (m[2] === topRun(t[m[0]])) s += 1; // whole run moves
         return s;
       };

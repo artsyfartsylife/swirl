@@ -168,5 +168,83 @@ assert.ok(!document.querySelector('.cab').classList.contains('pulse'), 'no pulse
 g.loadLevel(9);
 assert.ok(document.querySelector('.cab').classList.contains('pulse'), 'replaying an early one still pulses');
 console.log('cabinet intro ok');
+
+// Tall bottles: level 13 has one that holds 5; it stands on the same floor
+// and is taller; the stored win plays through the real taps.
+{
+  const { isDone: done5 } = await import('../js/rules.js');
+  g.loadLevel(13);
+  const ti = g.caps.findIndex((c) => c > 4);
+  assert.ok(ti >= 0 && g.caps[ti] === 5, 'level 13 has a tall bottle of 5');
+  const p = g.pos[ti], q = g.pos[(ti + 1) % g.tubes.length];
+  assert.ok(p.h > q.h + 10, 'tall bottle is taller');
+  if (p.y + p.h - (q.y + q.h) !== 0) assert.ok(Math.abs(p.y + p.h - (q.y + q.h)) > 30, 'same-row bottles share a floor');
+  g.pos.forEach((r) => assert.ok(r.y >= 0 && r.y + r.h <= 640 + 1, 'bottle fits the board'));
+  for (const [a, b] of sols[12]) { g.tap(a); g.tap(b); }
+  assert.ok(done5(g.tubes[ti], ti), 'tall bottle finished');
+  await new Promise((r) => setTimeout(r, 2600));
+  assert.equal(g.level, 14, 'tall level wins');
+  console.log('tall level ok');
+}
+// Combo level 21: the cabinet opens once the tall bottle is full
+{
+  g.loadLevel(21);
+  assert.ok(g.caps.some((c) => c > 4) && document.querySelectorAll('.cab').length === 1);
+  for (const [a, b] of sols[20]) { g.tap(a); g.tap(b); }
+  await new Promise((r) => setTimeout(r, 900));
+  assert.ok(document.querySelector('.cab.opening, .cab.gone'), 'cabinet opened by the tall color');
+  assert.equal(g.isStuck(), false);
+  g.hint();
+  assert.ok(document.querySelector('.hint-from'), 'hint after the cabinet opens');
+  console.log('tall + cabinet ok');
+}
+// Shuffle and extra bottle, at any time, from the bar, each asks first
+{
+  g.loadLevel(30);
+  g.coins = 160;
+  const before = g.tubes.flat().sort().join();
+  document.getElementById('btn-shuffle').click();
+  assert.ok(!document.getElementById('shop').hidden, 'shuffle asks first');
+  document.getElementById('shop-no').click();
+  assert.equal(g.coins, 160);
+  document.getElementById('btn-shuffle').click();
+  document.getElementById('shop-yes').click();
+  assert.equal(g.coins, 110, 'shuffle costs 50');
+  assert.equal(g.tubes.flat().sort().join(), before, 'same colors after shuffle');
+  assert.equal(g.history.length, 1);
+  assert.notEqual(g.isStuck(), true, 'shuffled mix can be finished');
+  document.getElementById('btn-bottle').click();
+  document.getElementById('shop-yes').click();
+  assert.equal(g.coins, 10, 'bottle costs 100');
+  assert.equal(g.extra, 1);
+  assert.equal(g.tubes.length, g.caps.length);
+  g.undo();
+  assert.equal(g.history.length, 0, 'undo brings the old mix back');
+  assert.equal(g.tubes.length, g.caps.length);
+  document.getElementById('btn-shuffle').click();
+  assert.ok(document.getElementById('shop-yes').disabled, 'not enough coins');
+  document.getElementById('shop-no').click();
+  console.log('shop ok');
+}
+// Room for two extra bottles on the busiest levels: bottles stay a usable size
+{
+  const { LEVELS } = await import('../js/levels.js');
+  const { CABINETS } = await import('../js/cabinets.js');
+  let minW = 99, at = 0;
+  for (let n = 1; n <= 500; n++) {
+    const tubesN = LEVELS[n - 1].split('.').length + 2 + 2 * (CABINETS[n] || []).length;
+    const tall = LEVELS[n - 1].split('.').some((x) => x.length > 4);
+    if (tubesN < 12 && !tall) continue;
+    g.loadLevel(n);
+    g.coins = 500;
+    g.buyBottle(); g.buyBottle();
+    assert.equal(g.extra, 2);
+    const w0 = Math.min(...g.pos.map((r) => r.w));
+    g.pos.forEach((r) => assert.ok(r.y >= 0 && r.y + r.h <= 641 && r.x >= 0 && r.x + r.w <= 391, 'fits on level ' + n));
+    if (w0 < minW) { minW = w0; at = n; }
+  }
+  assert.ok(minW >= 30, 'bottles too small with two extras: ' + minW.toFixed(1) + ' on level ' + at);
+  console.log('room for extras ok, smallest bottle', minW.toFixed(1), 'on level', at);
+}
 console.log('ui smoke ok; level 13 tube width', g.pos[0].w.toFixed(1), 'rows', new Set(g.pos.map((p) => p.y)).size, errors);
 process.exit(0);

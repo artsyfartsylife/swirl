@@ -3,32 +3,40 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { LEVELS } from '../js/levels.js';
-import { CAP, pour, pourCount, isSolved, isDone } from '../js/rules.js';
+import { CAP, pour, pourCount, isSolved, isDone, setBoard, capsFor } from '../js/rules.js';
 import { solve } from '../js/solver.js';
 
 const sols = JSON.parse(readFileSync(new URL('./solutions.json', import.meta.url)));
 assert.equal(LEVELS.length, 500);
-let maxTubes = 0;
+let maxTubes = 0, tallLevels = 0;
 LEVELS.forEach((s, i) => {
   const t = s.split('.').map((x) => [...x].map((c) => c.charCodeAt(0) - 97));
   t.push([], []);
   maxTubes = Math.max(maxTubes, t.length);
+  const caps = capsFor(t);
+  setBoard(caps, t);
+  // every color fills exactly one bottle: four layers, or a tall bottle's size
   const counts = {};
   t.flat().forEach((c) => (counts[c] = (counts[c] || 0) + 1));
-  Object.values(counts).forEach((n) => assert.equal(n, CAP, 'level ' + (i + 1)));
-  assert.ok(t.every((x) => !isDone(x)), 'level ' + (i + 1) + ' starts with a finished tube');
+  const tallSizes = caps.filter((c) => c > CAP).sort().join();
+  const odd = Object.values(counts).filter((n) => n !== CAP).sort().join();
+  assert.equal(odd, tallSizes, 'level ' + (i + 1) + ' color amounts');
+  if (tallSizes) { tallLevels++; assert.ok((i + 1) % 8 === 5, 'tall bottle on level ' + (i + 1)); }
+  assert.ok(t.every((x, k) => !isDone(x, k)), 'level ' + (i + 1) + ' starts with a finished tube');
   for (const [a, b] of sols[i]) {
     assert.ok(pourCount(t, a, b) > 0, 'bad move in level ' + (i + 1));
     pour(t, a, b);
   }
   assert.ok(isSolved(t), 'level ' + (i + 1) + ' not solved');
 });
-console.log('500 levels ok, most tubes', maxTubes);
+console.log('500 levels ok, most tubes', maxTubes, 'tall levels', tallLevels);
+assert.ok(tallLevels >= 60);
 
 // solver finds a way from the start of a sample of levels, and from a messy spot
-for (const n of [1, 50, 150, 299]) {
+for (const n of [1, 50, 133, 150, 299]) {
   const t = LEVELS[n - 1].split('.').map((x) => [...x].map((c) => c.charCodeAt(0) - 97));
   t.push([], []);
+  setBoard(capsFor(t), t);
   const t0 = Date.now();
   const res = solve(t);
   assert.ok(res && res.length, 'solver failed on ' + n);
@@ -36,6 +44,7 @@ for (const n of [1, 50, 150, 299]) {
   assert.ok(isSolved(t));
   console.log('solver level', n, res.length, 'moves', Date.now() - t0, 'ms');
 }
+setBoard(null);
 // a dead end: two tubes full of mixed colors and nothing else
 assert.equal(solve([[0, 1, 0, 1], [1, 0, 1, 0]]), null);
 assert.deepEqual(solve([[0, 0, 0, 0], []]), []);
@@ -52,9 +61,10 @@ for (const [ns, list] of Object.entries(CABINETS)) {
   const k = t.length;
   t.push([], []);
   const cabs = list.map((c) => { const i = t.length; c.fill.forEach((f) => t.push(f.slice())); return { lock: c.lock, idx: [i, i + 1] }; });
+  setBoard(capsFor(t), t);
   assert.ok(k + list.length <= 10, 'too many colors on level ' + n);
   list.forEach((c) => assert.ok(c.lock < k, 'lock color not in level ' + n));
-  const open = (c) => t.some((x) => isDone(x) && x[0] === c.lock);
+  const open = (c) => t.some((x, i) => isDone(x, i) && x[0] === c.lock);
   const locked = () => new Set(cabs.filter((c) => !open(c)).flatMap((c) => c.idx));
   for (const [a, b] of sols[n - 1]) {
     const L = locked();
@@ -68,3 +78,19 @@ for (const [ns, list] of Object.entries(CABINETS)) {
   cabCount += list.length;
 }
 console.log('cabinet levels ok', Object.keys(CABINETS).length, 'cabinets', cabCount);
+
+// Tall bottles: a cap-4 bottle full of the tall color is not finished, the
+// tall bottle full of it is, and a one-color run may pour into an empty tall
+// bottle that it belongs in.
+import { usefulMoves } from '../js/rules.js';
+{
+  const t = [[0, 0, 0, 0], [0], [], [1, 1, 1, 1]];
+  setBoard([4, 4, 5, 4], t);
+  assert.ok(!isDone(t[0], 0) && isDone(t[3], 3));
+  assert.ok(usefulMoves(t).some((m) => m[0] === 0 && m[1] === 2));
+  assert.equal(pourCount(t, 0, 2), 4);
+  pour(t, 0, 2); pour(t, 1, 2);
+  assert.ok(isDone(t[2], 2) && isSolved(t));
+  setBoard(null);
+  console.log('tall bottle rules ok');
+}
