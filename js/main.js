@@ -25,7 +25,7 @@ let pours = 0, pourStack = [];  // pours on the board now; pourStack runs beside
 let extra = 0;                  // bottles bought for this level
 let coins = 0, shownCoins = 0;
 const COIN_KEY = 'swirl:coins';
-const BOTTLE_PRICE = 30, MAX_EXTRA = 2;
+const BOTTLE_PRICE = 100, MAX_EXTRA = 2;
 const LEVEL_COINS = 10, PAR_BONUS = 10;
 function parFor(n) { return PARS[(n - 1) % PARS.length]; }
 
@@ -89,7 +89,7 @@ function layout() {
   }
   const { r, w } = best;
   const h = w * 3.3, gap = w * 0.5, rowGap = w * 0.7;
-  unit = h * 0.2;
+  unit = h * 0.235; // four layers fill the tube nearly to the rim
   const perRow = [];
   let left = n;
   for (let i = 0; i < r; i++) { const k = Math.ceil(left / (r - i)); perRow.push(k); left -= k; }
